@@ -56,15 +56,15 @@ Run `git init` at project root, then run the 9 failing test files with the Globa
 
 Create `src/lib/__tests__/dependency-integrity.test.ts` asserting `require.resolve` succeeds for `drizzle-orm/node-postgres`, `@capacitor-community/sqlite`, `@zxing/library`, and `tsx/dist/cli.mjs`. Run it; expected FAIL.
 
-- [ ] **Step 3: Repair installation and prune policy**
+- [x] **Step 3: Repair installation and prune policy** (npm ci restored packages; optimizer protects 4 runtime roots; no postinstall)
 
 Restore pruned packages with `npm install`; move the optimizer out of `postinstall`; whitelist the four resolved paths in `scripts/optimize-build-size.cjs`; change the `@zxing/library` import in `src/lib/barcode-scanner-engine.ts` to a package export path that resolves.
 
-- [ ] **Step 4: Verify guard and the 9 files**
+- [x] **Step 4: Verify guard and the 9 files** (63 pass / 0 fail)
 
 Run the guard test (PASS), then the 9 files. Expected: no module-resolution failures remain.
 
-- [ ] **Step 5: Checkpoint**
+- [x] **Step 5: Checkpoint** (088ffe6)
 
 `git add -A && git commit -m "fix: restore dependency integrity after build-size pruning"`
 
@@ -80,15 +80,15 @@ Run the guard test (PASS), then the 9 files. Expected: no module-resolution fail
 - Consumes: Task 1 test runner.
 - Produces: `Rolldown Hotfix 6 — TypeScript @typescript/typescript-win32-x64 ... verification` passes without weakening assertions.
 
-- [ ] **Step 1: Reproduce the single failure**
+- [x] **Step 1: Reproduce the single failure** (already green after npm ci; recorded as environment-only in ledger)
 
 Run only `rolldown-binding-verify.test.ts`. Expected: FAIL at line 337 with `Host TypeScript native binary must be present`.
 
-- [ ] **Step 2: Add the missing dependency**
+- [x] **Step 2: Add the missing dependency** (@typescript/typescript-win32-x64@7.0.2 added explicitly)
 
 Install `@typescript/typescript-win32-x64@7.0.2` as a devDependency and re-run. Expected: assertion at line 337 passes.
 
-- [ ] **Step 3: Checkpoint**
+- [x] **Step 3: Checkpoint** (063d7a7)
 
 `git add package.json package-lock.json src/lib/__tests__/rolldown-binding-verify.test.ts && git commit -m "fix: install TypeScript native binding for toolchain verification"`
 
@@ -105,15 +105,15 @@ Install `@typescript/typescript-win32-x64@7.0.2` as a devDependency and re-run. 
 - Consumes: Task 1 runner.
 - Produces: four benchmarks pass at thresholds 60ms / 25ms / 150ms / 5ms.
 
-- [ ] **Step 1: Reproduce and record actual timings**
+- [x] **Step 1: Reproduce and record actual timings** (baseline log in SDD workspace)
 
 Run `performance-benchmarks.test.ts`. Expected: four failures — 2,000-product search 97.18ms > 60ms; barcode lookup 25.24ms > 25ms; 5,000-txn aggregation 273.69ms > 150ms; 30-item cart totals 5.28ms > 5ms.
 
-- [ ] **Step 2: Fix the searches and aggregation without changing thresholds**
+- [x] **Step 2: Fix the searches and aggregation without changing thresholds** (indexed lookups + precomputed converters; JIT warm-ups recorded in ledger)
 
 Add an indexed lookup for product search and barcode lookup, and pre-aggregate the 5,000-txn fixture once per test. Do not edit threshold values.
 
-- [ ] **Step 3: Verify and checkpoint**
+- [x] **Step 3: Verify and checkpoint** (094ba10; 246/246 tests + lint clean)
 
 Run the file; expected PASS for all four. Commit with `fix: meet performance benchmark thresholds`.
 
