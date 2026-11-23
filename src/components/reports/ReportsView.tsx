@@ -22,6 +22,10 @@ import {
 } from '../../analytics/unmet-demand.validation';
 import { triggerUniversalFileDownload } from '../../lib/native-file-download';
 import {
+  listQbposReports,
+  type QbposReportDefinition,
+} from '../../lib/qbpos-report-definitions';
+import {
   BarChart3,
   Download,
   TrendingUp,
@@ -74,6 +78,12 @@ export const ReportsView: React.FC = () => {
     String(exchangeRates['USD'] || 2700)
   );
   const [rateFeedback, setRateFeedback] = useState<string | null>(null);
+  const [selectedQbposReport, setSelectedQbposReport] = useState<string | null>(null);
+
+  const qbposReports = useMemo(() => listQbposReports(), []);
+  const activeQbposReport = qbposReports.find(
+    (report) => report.schema === selectedQbposReport
+  ) as QbposReportDefinition | undefined;
 
   const unavailableProductsKnowledgeBase = useMemo(
     () =>
@@ -1883,6 +1893,72 @@ export const ReportsView: React.FC = () => {
             );
           })}
         </div>
+      </AppCard>
+
+      {/* QBPOS print-template / report parity — every extracted schema is rendered here. */}
+      <AppCard data-testid="qbpos-report-templates-section" className="mt-4">
+        <div className="flex items-center justify-between mb-3" dir={isAr ? 'rtl' : 'ltr'}>
+          <div>
+            <h3 className="text-sm font-bold text-white">
+              {isAr ? 'قوالب التقارير والمستندات (QBPOS)' : 'QBPOS Report & Document Templates'}
+            </h3>
+            <p className="text-[11px] text-neutral-500 mt-0.5">
+              {isAr
+                ? `${qbposReports.length} نوع مستند — ${qbposReports.reduce((n, r) => n + r.templateCount, 0)} قالب طباعة`
+                : `${qbposReports.length} document types — ${qbposReports.reduce((n, r) => n + r.templateCount, 0)} print templates`}
+            </p>
+          </div>
+          <Layers className="w-4 h-4 text-amber-400" />
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
+          {qbposReports.map((report) => (
+            <button
+              key={report.schema}
+              type="button"
+              data-testid={`qbpos-report-${report.schema}`}
+              onClick={() =>
+                setSelectedQbposReport((prev) => (prev === report.schema ? null : report.schema))
+              }
+              className={`rounded-xl border px-3 py-2 text-start transition-colors ${
+                selectedQbposReport === report.schema
+                  ? 'bg-amber-500/10 border-amber-500/50'
+                  : 'bg-neutral-900/60 border-neutral-800/80 hover:border-neutral-600'
+              }`}
+            >
+              <span className="block text-[11px] font-bold text-white truncate">
+                {isAr ? report.labelAr : report.label}
+              </span>
+              <span className="block text-[9px] font-mono text-neutral-500 truncate mt-0.5">
+                {report.schema}
+              </span>
+              <span className="block text-[9px] text-neutral-400 mt-1">
+                {isAr
+                  ? `${report.templateCount} قالب · ${report.fields.length} حقل`
+                  : `${report.templateCount} templates · ${report.fields.length} fields`}
+              </span>
+            </button>
+          ))}
+        </div>
+        {activeQbposReport && (
+          <div
+            dir={isAr ? 'rtl' : 'ltr'}
+            data-testid={`qbpos-report-fields-${activeQbposReport.schema}`}
+            className="mt-3 rounded-xl border border-neutral-800 bg-neutral-950/70 p-3"
+          >
+            <h4 className="text-[11px] font-bold text-amber-400 mb-2">
+              {isAr ? activeQbposReport.labelAr : activeQbposReport.label} —{' '}
+              {isAr ? 'الحقول' : 'Fields'} ({activeQbposReport.fields.length})
+            </h4>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-1">
+              {activeQbposReport.fields.map((field) => (
+                <div key={field.key} className="flex items-center gap-1.5 text-[10px] min-w-0">
+                  <span className="font-mono text-neutral-500 truncate">{field.key}</span>
+                  <span className="text-neutral-300 truncate">— {isAr ? field.labelAr : field.label}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </AppCard>
         </>
       )}
