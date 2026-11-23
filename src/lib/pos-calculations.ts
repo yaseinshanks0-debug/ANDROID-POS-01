@@ -21,6 +21,33 @@ import {
   type Transaction,
 } from './types';
 
+/** Stable QBPOS document type keys from `DocTypeHelper.GetDocTypeName` (R-SALE-1). */
+export const QBPOS_DOCUMENT_TYPE_KEYS = {
+  saleReceipt: 'Sale',
+  returnReceipt: 'Return',
+  purchase: 'Receive Items',
+  returnToVendor: 'Return to Vendor',
+  qtyMemo: 'Adjustment',
+  costMemo: 'Cost Adjustment',
+  slipIn: 'Transfer In',
+  slipOut: 'Transfer Out',
+  creation: 'Item Added',
+  salesOrder: 'Sales Order',
+  workOrder: 'Work Order',
+  purchaseOrder: 'Purchase Order',
+  heldSaleReceipt: 'Held Sale',
+  heldReturnReceipt: 'Held Return',
+  heldPurchase: 'Held Receive Items',
+} as const;
+export type QbposDocumentTypeKey = (typeof QBPOS_DOCUMENT_TYPE_KEYS)[keyof typeof QBPOS_DOCUMENT_TYPE_KEYS];
+
+export interface QbposPriceLevelConfig {
+  index: number;
+  name: string;
+  isDefault?: boolean;
+  markdownPercent?: number;
+}
+
 /**
  * Rounds monetary amounts cleanly: 2 decimals for standard values, up to 4 decimals for micro unit conversions.
  */
@@ -389,6 +416,34 @@ export function calculateItemTotal(
   return roundCurrencyValue(rawTotal);
 }
 
+/** R-PRICE-1: company default level = flagged default, else the first configured level. */
+export function getDefaultPriceLevelIndex(
+  priceLevels: readonly QbposPriceLevelConfig[]
+): number | null {
+  if (!priceLevels || priceLevels.length === 0) return null;
+  return (priceLevels.find((level) => level.isDefault) || priceLevels[0]).index;
+}
+
+const QBPOS_DOCUMENT_TYPE_ALIASES: Readonly<Record<string, QbposDocumentTypeKey>> = {
+  receipt: QBPOS_DOCUMENT_TYPE_KEYS.saleReceipt,
+  return: QBPOS_DOCUMENT_TYPE_KEYS.returnReceipt,
+  'held receipt': QBPOS_DOCUMENT_TYPE_KEYS.heldSaleReceipt,
+  'held return': QBPOS_DOCUMENT_TYPE_KEYS.heldReturnReceipt,
+};
+
+/** R-SALE-1: resolve a canonical QBPOS document name to a stable machine key. */
+export function normalizeQbposDocumentTypeKey(label: string): QbposDocumentTypeKey | null {
+  const normalized = String(label || '').trim().toLowerCase();
+  if (!normalized) return null;
+
+  const alias = QBPOS_DOCUMENT_TYPE_ALIASES[normalized];
+  if (alias) return alias;
+
+  const values = Object.values(QBPOS_DOCUMENT_TYPE_KEYS) as readonly string[];
+  const match = values.find((value) => value.toLowerCase() === normalized);
+  return match ? (match as QbposDocumentTypeKey) : null;
+}
+
 export interface CartTotalsResult {
   subtotal: number;
   discountAmount: number;
@@ -409,7 +464,8 @@ export function calculateCartTotals(
   isTaxInclusive: boolean = false,
   targetCurrency?: string,
   exchangeRates?: Record<string, number>,
-  globalDiscountFixedAmount: number = 0
+  globalDiscountFixedAmount: number = 0,
+  collectTax: boolean = true
 ): CartTotalsResult {
   if (!items || items.length === 0) {
     return {
@@ -456,6 +512,19 @@ export function calculateCartTotals(
   const safeTaxRate = Math.max(0, taxRatePercent);
   let taxAmount = 0;
   let grandTotal = 0;
+
+  // R-TAX-1: QBPOS Preferences>Company>CollectTax=false means the store does not
+  // collect sales tax at all — no tax is reported and the price is tax-free.
+  if (!collectTax) {
+    return {
+      subtotal,
+      discountAmount,
+      netSubtotal,
+      taxAmount: 0,
+      grandTotal: netSubtotal,
+      totalItemsCount,
+    };
+  }
 
   if (isTaxInclusive) {
     // Tax is already baked into prices: Tax = netSubtotal - (netSubtotal / (1 + rate/100))
