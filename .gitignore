@@ -1,0 +1,15 @@
+node_modules/
+build/
+dist/
+dist-server/
+electron/www/
+release-exe/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+.playwright-cli/
+.data/backups/
+.data/company-modules/
+

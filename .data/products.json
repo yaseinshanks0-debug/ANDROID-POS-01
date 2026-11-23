@@ -1,0 +1,982 @@
+[
+  {
+    "id": "prod-coffee-1",
+    "companyId": "comp-mw3c2j8i-4c25",
+    "name": "Artisan Arabic Coffee 500g",
+    "nameAr": "قهوة عربية فاخرة 500 جرام",
+    "sku": "COF-500",
+    "barcode": "628100000101",
+    "barcodes": [
+      "628100000101",
+      "628100000102"
+    ],
+    "category": "Beverages",
+    "categoryAr": "مشروبات",
+    "costPrice": 4000,
+    "sellingPrice": 5500,
+    "priceCurrency": "SDG",
+    "stock": 25,
+    "minStockAlert": 5,
+    "updatedAt": "2026-11-05T09:18:47.398Z"
+  },
+  {
+    "id": "prod-c2rd1-ralmp",
+    "companyId": "comp-c2rd1",
+    "name": "Artisan Arabic Coffee 500g",
+    "nameAr": "قهوة عربية فاخرة 500 جرام",
+    "sku": "COF-500",
+    "barcode": "628100000101",
+    "barcodes": [
+      "628100000101",
+      "628100000102"
+    ],
+    "category": "Beverages",
+    "categoryAr": "مشروبات",
+    "costPrice": 4000,
+    "sellingPrice": 5500,
+    "priceCurrency": "SDG",
+    "stock": 25,
+    "minStockAlert": 5,
+    "updatedAt": "2026-11-05T09:18:47.398Z"
+  },
+  {
+    "id": "prod-coffee-1",
+    "companyId": "comp-mw3c2r4g-81a4",
+    "name": "Artisan Arabic Coffee 500g",
+    "nameAr": "قهوة عربية فاخرة 500 جرام",
+    "sku": "COF-500",
+    "barcode": "628100000101",
+    "barcodes": [
+      "628100000101",
+      "628100000102"
+    ],
+    "category": "Beverages",
+    "categoryAr": "مشروبات",
+    "costPrice": 4000,
+    "sellingPrice": 5500,
+    "priceCurrency": "SDG",
+    "stock": 25,
+    "minStockAlert": 5,
+    "updatedAt": "2026-11-05T09:18:47.666Z"
+  },
+  {
+    "id": "prod-coffee-1",
+    "companyId": "comp-mw3cf7a1-d42a",
+    "name": "Artisan Arabic Coffee 500g",
+    "nameAr": "قهوة عربية فاخرة 500 جرام",
+    "sku": "COF-500",
+    "barcode": "628100000101",
+    "barcodes": [
+      "628100000101",
+      "628100000102"
+    ],
+    "category": "Beverages",
+    "categoryAr": "مشروبات",
+    "costPrice": 4000,
+    "sellingPrice": 5500,
+    "priceCurrency": "SDG",
+    "stock": 25,
+    "minStockAlert": 5,
+    "updatedAt": "2026-11-05T09:28:28.331Z"
+  },
+  {
+    "id": "prod-coffee-1",
+    "companyId": "comp-mw3chkmw-d5f8",
+    "name": "Artisan Arabic Coffee 500g",
+    "nameAr": "قهوة عربية فاخرة 500 جرام",
+    "sku": "COF-500",
+    "barcode": "628100000101",
+    "barcodes": [
+      "628100000101",
+      "628100000102"
+    ],
+    "category": "Beverages",
+    "categoryAr": "مشروبات",
+    "costPrice": 4000,
+    "sellingPrice": 5500,
+    "priceCurrency": "SDG",
+    "stock": 25,
+    "minStockAlert": 5,
+    "updatedAt": "2026-11-05T09:30:18.940Z"
+  },
+  {
+    "id": "prod-chky7-4pxfs",
+    "companyId": "comp-chky7",
+    "name": "Artisan Arabic Coffee 500g",
+    "nameAr": "قهوة عربية فاخرة 500 جرام",
+    "sku": "COF-500",
+    "barcode": "628100000101",
+    "barcodes": [
+      "628100000101",
+      "628100000102"
+    ],
+    "category": "Beverages",
+    "categoryAr": "مشروبات",
+    "costPrice": 4000,
+    "sellingPrice": 5500,
+    "priceCurrency": "SDG",
+    "stock": 25,
+    "minStockAlert": 5,
+    "updatedAt": "2026-11-05T09:30:18.940Z"
+  },
+  {
+    "id": "prod-coffee-1",
+    "companyId": "comp-mw3chkqw-c2f8",
+    "name": "Artisan Arabic Coffee 500g",
+    "nameAr": "قهوة عربية فاخرة 500 جرام",
+    "sku": "COF-500",
+    "barcode": "628100000101",
+    "barcodes": [
+      "628100000101",
+      "628100000102"
+    ],
+    "category": "Beverages",
+    "categoryAr": "مشروبات",
+    "costPrice": 4000,
+    "sellingPrice": 5500,
+    "priceCurrency": "SDG",
+    "stock": 25,
+    "minStockAlert": 5,
+    "updatedAt": "2026-11-05T09:30:19.202Z"
+  },
+  {
+    "id": "prod-coffee-1",
+    "companyId": "comp-mw3crgdz-bfaf",
+    "name": "Artisan Arabic Coffee 500g",
+    "nameAr": "قهوة عربية فاخرة 500 جرام",
+    "sku": "COF-500",
+    "barcode": "628100000101",
+    "barcodes": [
+      "628100000101",
+      "628100000102"
+    ],
+    "category": "Beverages",
+    "categoryAr": "مشروبات",
+    "costPrice": 4000,
+    "sellingPrice": 5500,
+    "priceCurrency": "SDG",
+    "stock": 25,
+    "minStockAlert": 5,
+    "updatedAt": "2026-11-05T09:38:00.041Z"
+  },
+  {
+    "id": "prod-crgr9-zzemt",
+    "companyId": "comp-crgr9",
+    "name": "Artisan Arabic Coffee 500g",
+    "nameAr": "قهوة عربية فاخرة 500 جرام",
+    "sku": "COF-500",
+    "barcode": "628100000101",
+    "barcodes": [
+      "628100000101",
+      "628100000102"
+    ],
+    "category": "Beverages",
+    "categoryAr": "مشروبات",
+    "costPrice": 4000,
+    "sellingPrice": 5500,
+    "priceCurrency": "SDG",
+    "stock": 25,
+    "minStockAlert": 5,
+    "updatedAt": "2026-11-05T09:38:00.041Z"
+  },
+  {
+    "id": "prod-coffee-1",
+    "companyId": "comp-mw3crgj4-aad0",
+    "name": "Artisan Arabic Coffee 500g",
+    "nameAr": "قهوة عربية فاخرة 500 جرام",
+    "sku": "COF-500",
+    "barcode": "628100000101",
+    "barcodes": [
+      "628100000101",
+      "628100000102"
+    ],
+    "category": "Beverages",
+    "categoryAr": "مشروبات",
+    "costPrice": 4000,
+    "sellingPrice": 5500,
+    "priceCurrency": "SDG",
+    "stock": 25,
+    "minStockAlert": 5,
+    "updatedAt": "2026-11-05T09:38:00.319Z"
+  },
+  {
+    "id": "prod-coffee-1",
+    "companyId": "comp-mw3cykgr-f427",
+    "name": "Artisan Arabic Coffee 500g",
+    "nameAr": "قهوة عربية فاخرة 500 جرام",
+    "sku": "COF-500",
+    "barcode": "628100000101",
+    "barcodes": [
+      "628100000101",
+      "628100000102"
+    ],
+    "category": "Beverages",
+    "categoryAr": "مشروبات",
+    "costPrice": 4000,
+    "sellingPrice": 5500,
+    "priceCurrency": "SDG",
+    "stock": 25,
+    "minStockAlert": 5,
+    "updatedAt": "2026-11-05T09:43:31.946Z"
+  },
+  {
+    "id": "prod-cykv7-7qehc",
+    "companyId": "comp-cykv7",
+    "name": "Artisan Arabic Coffee 500g",
+    "nameAr": "قهوة عربية فاخرة 500 جرام",
+    "sku": "COF-500",
+    "barcode": "628100000101",
+    "barcodes": [
+      "628100000101",
+      "628100000102"
+    ],
+    "category": "Beverages",
+    "categoryAr": "مشروبات",
+    "costPrice": 4000,
+    "sellingPrice": 5500,
+    "priceCurrency": "SDG",
+    "stock": 25,
+    "minStockAlert": 5,
+    "updatedAt": "2026-11-05T09:43:31.946Z"
+  },
+  {
+    "id": "prod-coffee-1",
+    "companyId": "comp-mw3cykm2-d6e9",
+    "name": "Artisan Arabic Coffee 500g",
+    "nameAr": "قهوة عربية فاخرة 500 جرام",
+    "sku": "COF-500",
+    "barcode": "628100000101",
+    "barcodes": [
+      "628100000101",
+      "628100000102"
+    ],
+    "category": "Beverages",
+    "categoryAr": "مشروبات",
+    "costPrice": 4000,
+    "sellingPrice": 5500,
+    "priceCurrency": "SDG",
+    "stock": 25,
+    "minStockAlert": 5,
+    "updatedAt": "2026-11-05T09:43:32.257Z"
+  },
+  {
+    "id": "prod-coffee-1",
+    "companyId": "comp-mw3dtblk-426d",
+    "name": "Artisan Arabic Coffee 500g",
+    "nameAr": "قهوة عربية فاخرة 500 جرام",
+    "sku": "COF-500",
+    "barcode": "628100000101",
+    "barcodes": [
+      "628100000101",
+      "628100000102"
+    ],
+    "category": "Beverages",
+    "categoryAr": "مشروبات",
+    "costPrice": 4000,
+    "sellingPrice": 5500,
+    "priceCurrency": "SDG",
+    "stock": 25,
+    "minStockAlert": 5,
+    "updatedAt": "2026-11-05T10:07:35.860Z"
+  },
+  {
+    "id": "prod-dtizl-ytuk8",
+    "companyId": "comp-dtizl",
+    "name": "Artisan Arabic Coffee 500g",
+    "nameAr": "قهوة عربية فاخرة 500 جرام",
+    "sku": "COF-500",
+    "barcode": "628100000101",
+    "barcodes": [
+      "628100000101",
+      "628100000102"
+    ],
+    "category": "Beverages",
+    "categoryAr": "مشروبات",
+    "costPrice": 4000,
+    "sellingPrice": 5500,
+    "priceCurrency": "SDG",
+    "stock": 25,
+    "minStockAlert": 5,
+    "updatedAt": "2026-11-05T10:07:35.860Z"
+  },
+  {
+    "id": "prod-coffee-1",
+    "companyId": "comp-mw3dtiq4-c61e",
+    "name": "Artisan Arabic Coffee 500g",
+    "nameAr": "قهوة عربية فاخرة 500 جرام",
+    "sku": "COF-500",
+    "barcode": "628100000101",
+    "barcodes": [
+      "628100000101",
+      "628100000102"
+    ],
+    "category": "Beverages",
+    "categoryAr": "مشروبات",
+    "costPrice": 4000,
+    "sellingPrice": 5500,
+    "priceCurrency": "SDG",
+    "stock": 25,
+    "minStockAlert": 5,
+    "updatedAt": "2026-11-05T10:07:36.152Z"
+  },
+  {
+    "id": "prod-coffee-1",
+    "companyId": "comp-mw949z7q-c2ee",
+    "name": "Artisan Arabic Coffee 500g",
+    "nameAr": "قهوة عربية فاخرة 500 جرام",
+    "sku": "COF-500",
+    "barcode": "628100000101",
+    "barcodes": [
+      "628100000101",
+      "628100000102"
+    ],
+    "category": "Beverages",
+    "categoryAr": "مشروبات",
+    "costPrice": 4000,
+    "sellingPrice": 5500,
+    "priceCurrency": "SDG",
+    "stock": 25,
+    "minStockAlert": 5,
+    "updatedAt": "2026-11-09T10:27:05.079Z"
+  },
+  {
+    "id": "prod-4a0b1-ttx85",
+    "companyId": "comp-4a0b1",
+    "name": "Artisan Arabic Coffee 500g",
+    "nameAr": "قهوة عربية فاخرة 500 جرام",
+    "sku": "COF-500",
+    "barcode": "628100000101",
+    "barcodes": [
+      "628100000101",
+      "628100000102"
+    ],
+    "category": "Beverages",
+    "categoryAr": "مشروبات",
+    "costPrice": 4000,
+    "sellingPrice": 5500,
+    "priceCurrency": "SDG",
+    "stock": 25,
+    "minStockAlert": 5,
+    "updatedAt": "2026-11-09T10:27:05.079Z"
+  },
+  {
+    "id": "prod-coffee-1",
+    "companyId": "comp-mw949zew-e57d",
+    "name": "Artisan Arabic Coffee 500g",
+    "nameAr": "قهوة عربية فاخرة 500 جرام",
+    "sku": "COF-500",
+    "barcode": "628100000101",
+    "barcodes": [
+      "628100000101",
+      "628100000102"
+    ],
+    "category": "Beverages",
+    "categoryAr": "مشروبات",
+    "costPrice": 4000,
+    "sellingPrice": 5500,
+    "priceCurrency": "SDG",
+    "stock": 25,
+    "minStockAlert": 5,
+    "updatedAt": "2026-11-09T10:27:06.374Z"
+  },
+  {
+    "id": "prod-coffee-1",
+    "companyId": "comp-mw94lihj-2805",
+    "name": "Artisan Arabic Coffee 500g",
+    "nameAr": "قهوة عربية فاخرة 500 جرام",
+    "sku": "COF-500",
+    "barcode": "628100000101",
+    "barcodes": [
+      "628100000101",
+      "628100000102"
+    ],
+    "category": "Beverages",
+    "categoryAr": "مشروبات",
+    "costPrice": 4000,
+    "sellingPrice": 5500,
+    "priceCurrency": "SDG",
+    "stock": 25,
+    "minStockAlert": 5,
+    "updatedAt": "2026-11-09T10:36:03.165Z"
+  },
+  {
+    "id": "prod-4lji3-akrb3",
+    "companyId": "comp-4lji3",
+    "name": "Artisan Arabic Coffee 500g",
+    "nameAr": "قهوة عربية فاخرة 500 جرام",
+    "sku": "COF-500",
+    "barcode": "628100000101",
+    "barcodes": [
+      "628100000101",
+      "628100000102"
+    ],
+    "category": "Beverages",
+    "categoryAr": "مشروبات",
+    "costPrice": 4000,
+    "sellingPrice": 5500,
+    "priceCurrency": "SDG",
+    "stock": 25,
+    "minStockAlert": 5,
+    "updatedAt": "2026-11-09T10:36:03.165Z"
+  },
+  {
+    "id": "prod-coffee-1",
+    "companyId": "comp-mw94lin4-e397",
+    "name": "Artisan Arabic Coffee 500g",
+    "nameAr": "قهوة عربية فاخرة 500 جرام",
+    "sku": "COF-500",
+    "barcode": "628100000101",
+    "barcodes": [
+      "628100000101",
+      "628100000102"
+    ],
+    "category": "Beverages",
+    "categoryAr": "مشروبات",
+    "costPrice": 4000,
+    "sellingPrice": 5500,
+    "priceCurrency": "SDG",
+    "stock": 25,
+    "minStockAlert": 5,
+    "updatedAt": "2026-11-09T10:36:04.474Z"
+  },
+  {
+    "id": "prod-coffee-1",
+    "companyId": "comp-mw968l0b-606c",
+    "name": "Artisan Arabic Coffee 500g",
+    "nameAr": "قهوة عربية فاخرة 500 جرام",
+    "sku": "COF-500",
+    "barcode": "628100000101",
+    "barcodes": [
+      "628100000101",
+      "628100000102"
+    ],
+    "category": "Beverages",
+    "categoryAr": "مشروبات",
+    "costPrice": 4000,
+    "sellingPrice": 5500,
+    "priceCurrency": "SDG",
+    "stock": 25,
+    "minStockAlert": 5,
+    "updatedAt": "2026-11-09T11:21:59.217Z"
+  },
+  {
+    "id": "prod-68m35-ydn6m",
+    "companyId": "comp-68m35",
+    "name": "Artisan Arabic Coffee 500g",
+    "nameAr": "قهوة عربية فاخرة 500 جرام",
+    "sku": "COF-500",
+    "barcode": "628100000101",
+    "barcodes": [
+      "628100000101",
+      "628100000102"
+    ],
+    "category": "Beverages",
+    "categoryAr": "مشروبات",
+    "costPrice": 4000,
+    "sellingPrice": 5500,
+    "priceCurrency": "SDG",
+    "stock": 25,
+    "minStockAlert": 5,
+    "updatedAt": "2026-11-09T11:21:59.217Z"
+  },
+  {
+    "id": "prod-coffee-1",
+    "companyId": "comp-mw968l7t-c3cb",
+    "name": "Artisan Arabic Coffee 500g",
+    "nameAr": "قهوة عربية فاخرة 500 جرام",
+    "sku": "COF-500",
+    "barcode": "628100000101",
+    "barcodes": [
+      "628100000101",
+      "628100000102"
+    ],
+    "category": "Beverages",
+    "categoryAr": "مشروبات",
+    "costPrice": 4000,
+    "sellingPrice": 5500,
+    "priceCurrency": "SDG",
+    "stock": 25,
+    "minStockAlert": 5,
+    "updatedAt": "2026-11-09T11:22:00.530Z"
+  },
+  {
+    "id": "prod-11gfn-d2noi",
+    "companyId": "comp-11gfn",
+    "name": "Artisan Arabic Coffee 500g",
+    "nameAr": "قهوة عربية فاخرة 500 جرام",
+    "sku": "COF-500",
+    "barcode": "628100000101",
+    "barcodes": [
+      "628100000101",
+      "628100000102"
+    ],
+    "category": "Beverages",
+    "categoryAr": "مشروبات",
+    "costPrice": 4000,
+    "sellingPrice": 5500,
+    "priceCurrency": "SDG",
+    "stock": 25,
+    "minStockAlert": 5,
+    "updatedAt": "2026-11-16T08:54:07.982Z"
+  },
+  {
+    "id": "prod-coffee-1",
+    "companyId": "comp-mwj11ej3-aa6f",
+    "name": "Artisan Arabic Coffee 500g",
+    "nameAr": "قهوة عربية فاخرة 500 جرام",
+    "sku": "COF-500",
+    "barcode": "628100000101",
+    "barcodes": [
+      "628100000101",
+      "628100000102"
+    ],
+    "category": "Beverages",
+    "categoryAr": "مشروبات",
+    "costPrice": 4000,
+    "sellingPrice": 5500,
+    "priceCurrency": "SDG",
+    "stock": 25,
+    "minStockAlert": 5,
+    "updatedAt": "2026-11-16T08:54:10.879Z"
+  },
+  {
+    "id": "prod-coffee-1",
+    "companyId": "comp-mwj12csc-ab83",
+    "name": "Artisan Arabic Coffee 500g",
+    "nameAr": "قهوة عربية فاخرة 500 جرام",
+    "sku": "COF-500",
+    "barcode": "628100000101",
+    "barcodes": [
+      "628100000101",
+      "628100000102"
+    ],
+    "category": "Beverages",
+    "categoryAr": "مشروبات",
+    "costPrice": 4000,
+    "sellingPrice": 5500,
+    "priceCurrency": "SDG",
+    "stock": 25,
+    "minStockAlert": 5,
+    "updatedAt": "2026-11-16T08:54:52.708Z"
+  },
+  {
+    "id": "prod-12et4-dykfl",
+    "companyId": "comp-12et4",
+    "name": "Artisan Arabic Coffee 500g",
+    "nameAr": "قهوة عربية فاخرة 500 جرام",
+    "sku": "COF-500",
+    "barcode": "628100000101",
+    "barcodes": [
+      "628100000101",
+      "628100000102"
+    ],
+    "category": "Beverages",
+    "categoryAr": "مشروبات",
+    "costPrice": 4000,
+    "sellingPrice": 5500,
+    "priceCurrency": "SDG",
+    "stock": 25,
+    "minStockAlert": 5,
+    "updatedAt": "2026-11-16T08:54:52.708Z"
+  },
+  {
+    "id": "prod-coffee-1",
+    "companyId": "comp-mwj12d26-425b",
+    "name": "Artisan Arabic Coffee 500g",
+    "nameAr": "قهوة عربية فاخرة 500 جرام",
+    "sku": "COF-500",
+    "barcode": "628100000101",
+    "barcodes": [
+      "628100000101",
+      "628100000102"
+    ],
+    "category": "Beverages",
+    "categoryAr": "مشروبات",
+    "costPrice": 4000,
+    "sellingPrice": 5500,
+    "priceCurrency": "SDG",
+    "stock": 25,
+    "minStockAlert": 5,
+    "updatedAt": "2026-11-16T08:54:55.331Z"
+  },
+  {
+    "id": "prod-coffee-1",
+    "companyId": "comp-mwj13ofx-6eb8",
+    "name": "Artisan Arabic Coffee 500g",
+    "nameAr": "قهوة عربية فاخرة 500 جرام",
+    "sku": "COF-500",
+    "barcode": "628100000101",
+    "barcodes": [
+      "628100000101",
+      "628100000102"
+    ],
+    "category": "Beverages",
+    "categoryAr": "مشروبات",
+    "costPrice": 4000,
+    "sellingPrice": 5500,
+    "priceCurrency": "SDG",
+    "stock": 25,
+    "minStockAlert": 5,
+    "updatedAt": "2026-11-16T08:55:54.502Z"
+  },
+  {
+    "id": "prod-13qpv-29422",
+    "companyId": "comp-13qpv",
+    "name": "Artisan Arabic Coffee 500g",
+    "nameAr": "قهوة عربية فاخرة 500 جرام",
+    "sku": "COF-500",
+    "barcode": "628100000101",
+    "barcodes": [
+      "628100000101",
+      "628100000102"
+    ],
+    "category": "Beverages",
+    "categoryAr": "مشروبات",
+    "costPrice": 4000,
+    "sellingPrice": 5500,
+    "priceCurrency": "SDG",
+    "stock": 25,
+    "minStockAlert": 5,
+    "updatedAt": "2026-11-16T08:55:54.502Z"
+  },
+  {
+    "id": "prod-coffee-1",
+    "companyId": "comp-mwj13oqf-1afa",
+    "name": "Artisan Arabic Coffee 500g",
+    "nameAr": "قهوة عربية فاخرة 500 جرام",
+    "sku": "COF-500",
+    "barcode": "628100000101",
+    "barcodes": [
+      "628100000101",
+      "628100000102"
+    ],
+    "category": "Beverages",
+    "categoryAr": "مشروبات",
+    "costPrice": 4000,
+    "sellingPrice": 5500,
+    "priceCurrency": "SDG",
+    "stock": 25,
+    "minStockAlert": 5,
+    "updatedAt": "2026-11-16T08:55:57.500Z"
+  },
+  {
+    "id": "prod-coffee-1",
+    "companyId": "comp-mwj1hw1y-9991",
+    "name": "Artisan Arabic Coffee 500g",
+    "nameAr": "قهوة عربية فاخرة 500 جرام",
+    "sku": "COF-500",
+    "barcode": "628100000101",
+    "barcodes": [
+      "628100000101",
+      "628100000102"
+    ],
+    "category": "Beverages",
+    "categoryAr": "مشروبات",
+    "costPrice": 4000,
+    "sellingPrice": 5500,
+    "priceCurrency": "SDG",
+    "stock": 25,
+    "minStockAlert": 5,
+    "updatedAt": "2026-11-16T09:06:57.544Z"
+  },
+  {
+    "id": "prod-1hy5d-02kt6",
+    "companyId": "comp-1hy5d",
+    "name": "Artisan Arabic Coffee 500g",
+    "nameAr": "قهوة عربية فاخرة 500 جرام",
+    "sku": "COF-500",
+    "barcode": "628100000101",
+    "barcodes": [
+      "628100000101",
+      "628100000102"
+    ],
+    "category": "Beverages",
+    "categoryAr": "مشروبات",
+    "costPrice": 4000,
+    "sellingPrice": 5500,
+    "priceCurrency": "SDG",
+    "stock": 25,
+    "minStockAlert": 5,
+    "updatedAt": "2026-11-16T09:06:57.544Z"
+  },
+  {
+    "id": "prod-coffee-1",
+    "companyId": "comp-mwj1hwbn-3388",
+    "name": "Artisan Arabic Coffee 500g",
+    "nameAr": "قهوة عربية فاخرة 500 جرام",
+    "sku": "COF-500",
+    "barcode": "628100000101",
+    "barcodes": [
+      "628100000101",
+      "628100000102"
+    ],
+    "category": "Beverages",
+    "categoryAr": "مشروبات",
+    "costPrice": 4000,
+    "sellingPrice": 5500,
+    "priceCurrency": "SDG",
+    "stock": 25,
+    "minStockAlert": 5,
+    "updatedAt": "2026-11-16T09:07:00.329Z"
+  },
+  {
+    "id": "prod-coffee-1",
+    "companyId": "comp-mwj1ka6b-3105",
+    "name": "Artisan Arabic Coffee 500g",
+    "nameAr": "قهوة عربية فاخرة 500 جرام",
+    "sku": "COF-500",
+    "barcode": "628100000101",
+    "barcodes": [
+      "628100000101",
+      "628100000102"
+    ],
+    "category": "Beverages",
+    "categoryAr": "مشروبات",
+    "costPrice": 4000,
+    "sellingPrice": 5500,
+    "priceCurrency": "SDG",
+    "stock": 25,
+    "minStockAlert": 5,
+    "updatedAt": "2026-11-16T09:08:49.080Z"
+  },
+  {
+    "id": "prod-1kc6y-sto6i",
+    "companyId": "comp-1kc6y",
+    "name": "Artisan Arabic Coffee 500g",
+    "nameAr": "قهوة عربية فاخرة 500 جرام",
+    "sku": "COF-500",
+    "barcode": "628100000101",
+    "barcodes": [
+      "628100000101",
+      "628100000102"
+    ],
+    "category": "Beverages",
+    "categoryAr": "مشروبات",
+    "costPrice": 4000,
+    "sellingPrice": 5500,
+    "priceCurrency": "SDG",
+    "stock": 25,
+    "minStockAlert": 5,
+    "updatedAt": "2026-11-16T09:08:49.080Z"
+  },
+  {
+    "id": "prod-coffee-1",
+    "companyId": "comp-mwj1kafo-fc23",
+    "name": "Artisan Arabic Coffee 500g",
+    "nameAr": "قهوة عربية فاخرة 500 جرام",
+    "sku": "COF-500",
+    "barcode": "628100000101",
+    "barcodes": [
+      "628100000101",
+      "628100000102"
+    ],
+    "category": "Beverages",
+    "categoryAr": "مشروبات",
+    "costPrice": 4000,
+    "sellingPrice": 5500,
+    "priceCurrency": "SDG",
+    "stock": 25,
+    "minStockAlert": 5,
+    "updatedAt": "2026-11-16T09:08:51.811Z"
+  },
+  {
+    "id": "prod-coffee-1",
+    "companyId": "comp-mwj243qb-781f",
+    "name": "Artisan Arabic Coffee 500g",
+    "nameAr": "قهوة عربية فاخرة 500 جرام",
+    "sku": "COF-500",
+    "barcode": "628100000101",
+    "barcodes": [
+      "628100000101",
+      "628100000102"
+    ],
+    "category": "Beverages",
+    "categoryAr": "مشروبات",
+    "costPrice": 4000,
+    "sellingPrice": 5500,
+    "priceCurrency": "SDG",
+    "stock": 25,
+    "minStockAlert": 5,
+    "updatedAt": "2026-11-16T09:24:13.962Z"
+  },
+  {
+    "id": "prod-245u6-e4dnb",
+    "companyId": "comp-245u6",
+    "name": "Artisan Arabic Coffee 500g",
+    "nameAr": "قهوة عربية فاخرة 500 جرام",
+    "sku": "COF-500",
+    "barcode": "628100000101",
+    "barcodes": [
+      "628100000101",
+      "628100000102"
+    ],
+    "category": "Beverages",
+    "categoryAr": "مشروبات",
+    "costPrice": 4000,
+    "sellingPrice": 5500,
+    "priceCurrency": "SDG",
+    "stock": 25,
+    "minStockAlert": 5,
+    "updatedAt": "2026-11-16T09:24:13.962Z"
+  },
+  {
+    "id": "prod-coffee-1",
+    "companyId": "comp-mwj2440a-c6a1",
+    "name": "Artisan Arabic Coffee 500g",
+    "nameAr": "قهوة عربية فاخرة 500 جرام",
+    "sku": "COF-500",
+    "barcode": "628100000101",
+    "barcodes": [
+      "628100000101",
+      "628100000102"
+    ],
+    "category": "Beverages",
+    "categoryAr": "مشروبات",
+    "costPrice": 4000,
+    "sellingPrice": 5500,
+    "priceCurrency": "SDG",
+    "stock": 25,
+    "minStockAlert": 5,
+    "updatedAt": "2026-11-16T09:24:16.697Z"
+  },
+  {
+    "id": "prod-coffee-1",
+    "companyId": "comp-mwqd8yrj-2f43",
+    "name": "Artisan Arabic Coffee 500g",
+    "nameAr": "قهوة عربية فاخرة 500 جرام",
+    "sku": "COF-500",
+    "barcode": "628100000101",
+    "barcodes": [
+      "628100000101",
+      "628100000102"
+    ],
+    "category": "Beverages",
+    "categoryAr": "مشروبات",
+    "costPrice": 4000,
+    "sellingPrice": 5500,
+    "priceCurrency": "SDG",
+    "stock": 25,
+    "minStockAlert": 5,
+    "updatedAt": "2026-11-21T12:10:20.053Z"
+  },
+  {
+    "id": "prod-d91en-1c0sl",
+    "companyId": "comp-d91en",
+    "name": "Artisan Arabic Coffee 500g",
+    "nameAr": "قهوة عربية فاخرة 500 جرام",
+    "sku": "COF-500",
+    "barcode": "628100000101",
+    "barcodes": [
+      "628100000101",
+      "628100000102"
+    ],
+    "category": "Beverages",
+    "categoryAr": "مشروبات",
+    "costPrice": 4000,
+    "sellingPrice": 5500,
+    "priceCurrency": "SDG",
+    "stock": 25,
+    "minStockAlert": 5,
+    "updatedAt": "2026-11-21T12:10:20.053Z"
+  },
+  {
+    "id": "prod-coffee-1",
+    "companyId": "comp-mwqd8z5m-87bc",
+    "name": "Artisan Arabic Coffee 500g",
+    "nameAr": "قهوة عربية فاخرة 500 جرام",
+    "sku": "COF-500",
+    "barcode": "628100000101",
+    "barcodes": [
+      "628100000101",
+      "628100000102"
+    ],
+    "category": "Beverages",
+    "categoryAr": "مشروبات",
+    "costPrice": 4000,
+    "sellingPrice": 5500,
+    "priceCurrency": "SDG",
+    "stock": 25,
+    "minStockAlert": 5,
+    "updatedAt": "2026-11-21T12:10:23.470Z"
+  },
+  {
+    "id": "prod-coffee-1",
+    "companyId": "comp-mwqjb6s1-56eb",
+    "name": "Artisan Arabic Coffee 500g",
+    "nameAr": "قهوة عربية فاخرة 500 جرام",
+    "sku": "COF-500",
+    "barcode": "628100000101",
+    "barcodes": [
+      "628100000101",
+      "628100000102"
+    ],
+    "category": "Beverages",
+    "categoryAr": "مشروبات",
+    "costPrice": 4000,
+    "sellingPrice": 5500,
+    "priceCurrency": "SDG",
+    "stock": 25,
+    "minStockAlert": 5,
+    "updatedAt": "2026-11-21T15:00:00.788Z"
+  },
+  {
+    "id": "prod-jb8e4-l64rx",
+    "companyId": "comp-jb8e4",
+    "name": "Artisan Arabic Coffee 500g",
+    "nameAr": "قهوة عربية فاخرة 500 جرام",
+    "sku": "COF-500",
+    "barcode": "628100000101",
+    "barcodes": [
+      "628100000101",
+      "628100000102"
+    ],
+    "category": "Beverages",
+    "categoryAr": "مشروبات",
+    "costPrice": 4000,
+    "sellingPrice": 5500,
+    "priceCurrency": "SDG",
+    "stock": 25,
+    "minStockAlert": 5,
+    "updatedAt": "2026-11-21T15:00:00.788Z"
+  },
+  {
+    "id": "prod-coffee-1",
+    "companyId": "comp-mwqjb6x2-07f7",
+    "name": "Artisan Arabic Coffee 500g",
+    "nameAr": "قهوة عربية فاخرة 500 جرام",
+    "sku": "COF-500",
+    "barcode": "628100000101",
+    "barcodes": [
+      "628100000101",
+      "628100000102"
+    ],
+    "category": "Beverages",
+    "categoryAr": "مشروبات",
+    "costPrice": 4000,
+    "sellingPrice": 5500,
+    "priceCurrency": "SDG",
+    "stock": 25,
+    "minStockAlert": 5,
+    "updatedAt": "2026-11-21T15:00:03.018Z"
+  },
+  {
+    "id": "prod-coffee-1",
+    "companyId": "comp-clean-store",
+    "name": "Artisan Arabic Coffee 500g",
+    "nameAr": "قهوة عربية فاخرة 500 جرام",
+    "sku": "COF-500",
+    "barcode": "628100000101",
+    "barcodes": [
+      "628100000101",
+      "628100000102"
+    ],
+    "category": "Beverages",
+    "categoryAr": "مشروبات",
+    "costPrice": 4000,
+    "sellingPrice": 5500,
+    "priceCurrency": "SDG",
+    "stock": 25,
+    "minStockAlert": 5,
+    "updatedAt": "2026-11-21T15:00:03.557Z"
+  }
+]
