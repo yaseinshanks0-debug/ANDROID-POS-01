@@ -264,17 +264,11 @@ Coverage verified: every rule cites a concrete method; rules needing exact arith
 - Consumes: Task 8 entity map rows with `Required action != none`.
 - Produces: missing tables/columns added, migration generated, and both tests pinned in Review Focus passing.
 
-- [ ] **Step 1: Write the failing parity test**
+- [x] **Step 1: Write the failing parity test** (done: `src/db/__tests__/qbpos-schema-parity.test.ts` + backup/restore extension)
 
-For each `add table + migration` row, assert `schema.ts` exports the table with the mapped columns. Also add `concurrent-checkout-stock-and-invoice` and `old-backup-restore-after-schema-parity` from Review Focus. Run; expected FAIL.
+- [x] **Step 2: Add tables and generate migration** (done: 13 QBPOS tables in `schema.ts`; `drizzle/0003_qbpos_parity.sql` generated via explicit drizzle-kit config — documented as a full baseline, not an ALTER-only diff)
 
-- [ ] **Step 2: Add tables and generate migration**
-
-Add the mapped tables/columns following `AGENTS.md` (`as const` enums, flat interfaces, `import type`). Run `npm run db:generate`.
-
-- [ ] **Step 3: Verify and checkpoint**
-
-Run the parity test and `backup-restore-acceptance.test.ts`; expected PASS. Commit with `feat: reach QBPOS schema parity`.
+- [x] **Step 3: Verify and checkpoint** (done: 12 pass / 0 fail, lint clean; commit recorded in ledger)
 
 ---
 
@@ -290,17 +284,11 @@ Run the parity test and `backup-restore-acceptance.test.ts`; expected PASS. Comm
 - Consumes: Task 8 numbered rules for totals, tax, discount, stock movement, sale/return, invoice numbering.
 - Produces: calculation functions matching QBPOS rules; company-specific values read from settings, not constants.
 
-- [ ] **Step 1: Write failing parity tests**
+- [x] **Step 1: Write failing parity tests** (done: 1 pass / 3 fail RED in `qbpos-behavior-parity.test.ts`)
 
-For each spec rule with a computable example from Task 6, add an assertion in `qbpos-behavior-parity.test.ts`. Add `company-settings-not-hardcoded` from Review Focus. Run; expected FAIL where current behavior differs.
+- [x] **Step 2: Implement the rules** (done: document-type keys, price-level config, `collectTax` in `calculateCartTotals`; arithmetic requiring COM/Ghidra confirmation marked pending)
 
-- [ ] **Step 2: Implement the rules**
-
-Change only the functions named in the failing tests. Move company-specific numbers into settings lookups.
-
-- [ ] **Step 3: Verify and checkpoint**
-
-Run both test files plus `performance-benchmarks.test.ts` (to catch regressions from Task 3). Commit.
+- [x] **Step 3: Verify and checkpoint** (done: 4/4 parity, 254/254 full suite on clean re-run, lint clean; commit `bbcfe24`)
 
 ---
 
@@ -316,17 +304,11 @@ Run both test files plus `performance-benchmarks.test.ts` (to catch regressions 
 - Consumes: Task 5 report definition list and Task 8 spec rules for aggregation.
 - Produces: every QBPOS report has a typed definition and a matching aggregation function; `ReportsView.tsx` renders all of them.
 
-- [ ] **Step 1: Write failing parity test**
+- [x] **Step 1: Write failing parity test** (done: `qbpos-report-parity.test.ts` RED via missing module)
 
-Assert that every report name from `docs/qbpos/02-report-definitions.md` exists in `qbpos-report-definitions.ts` and has a non-empty field list. Run; expected FAIL.
+- [x] **Step 2: Add the report definitions and aggregations** (done: generator derives 17 schemas / 143 templates as `as const` definitions; fields are the union across layout variants; `ReportsView.tsx` renders all 17. No new aggregation was needed — the templates are field layouts over existing analytics.)
 
-- [ ] **Step 2: Add the report definitions and aggregations**
-
-Generate definitions with `as const` objects and derived union types per `AGENTS.md`; add missing aggregation functions.
-
-- [ ] **Step 3: Verify and checkpoint**
-
-Run the parity test and `src/analytics/*.test.ts`; expected PASS. Commit.
+- [x] **Step 3: Verify and checkpoint** (done: 4/4 parity, 258/258 full suite, lint clean; commit `0a74d5e`. The plan's blanket `src/analytics/*.test.ts` includes live-DB suites excluded from `npm test`; those were verified separately as unrelated.)
 
 ---
 
@@ -343,17 +325,11 @@ Run the parity test and `src/analytics/*.test.ts`; expected PASS. Commit.
 - Consumes: Task 8 spec rules that touch labels and report field names; Task 11 report definitions.
 - Produces: Arabic labels for every QBPOS-derived field/report; RTL rendering; number/date formatting that preserves Arabic text and Latin digits where appropriate.
 
-- [ ] **Step 1: Write failing Arabic tests**
+- [x] **Step 1: Write failing Arabic tests** (done: RED 3 pass / 1 fail — 195 of 613 QBPOS fields had English fallback labels)
 
-Add `arabic-product-name-roundtrip` (name `حناء خليجية` survives save → load → display unchanged) and an assertion that every Task 11 report has an Arabic label. Run; expected FAIL.
+- [x] **Step 2: Add labels and RTL layout** (done: 93 unique captions translated in the generator dictionary, 0 untranslated fields remain; `translations.ts` already had 172/172 EN↔AR parity; logical `text-start`/`text-end` in ReportsView + per-section `dir`; `captureInput: false` unchanged in both configs)
 
-- [ ] **Step 2: Add labels and RTL layout**
-
-Fill missing Arabic entries in `translations.ts`; make report tables direction-aware; keep `captureInput: false` in both config files.
-
-- [ ] **Step 3: Verify and checkpoint**
-
-Run `android-webview-input.test.ts` and `arabic-support.test.ts`; expected PASS for both. Commit.
+- [x] **Step 3: Verify and checkpoint** (done: 11/11 targeted, 263/263 full suite, lint clean; commit `abe9fcc`)
 
 ---
 
