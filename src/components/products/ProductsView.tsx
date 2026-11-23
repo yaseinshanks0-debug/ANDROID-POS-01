@@ -133,6 +133,10 @@ export const ProductsView: React.FC = () => {
   const [formNameAr, setFormNameAr] = useState('');
   const [formDescription, setFormDescription] = useState('');
   const [formDescriptionAr, setFormDescriptionAr] = useState('');
+  // QBPOS 11.0 keeps one Inventory Name and one Inventory Description per item.
+  // By default the form mirrors a single bilingual value into both storage columns;
+  // the toggle keeps the legacy split fields available for existing catalogs.
+  const [unifiedBilingualFields, setUnifiedBilingualFields] = useState(true);
   const [formSku, setFormSku] = useState('');
   const [formBarcode, setFormBarcode] = useState('');
   const [formAdditionalBarcodes, setFormAdditionalBarcodes] = useState<string[]>([]);
@@ -930,10 +934,23 @@ export const ProductsView: React.FC = () => {
     setIsCameraScannerOpen(false);
     setLastScannedBarcodeFeedback(null);
     setFormSerialNumber(String(getProductSerialNumber(p)));
-    setFormName(p.name);
-    setFormNameAr(p.nameAr || '');
-    setFormDescription(p.description || p.customFields?.description || '');
-    setFormDescriptionAr(p.descriptionAr || p.customFields?.descriptionAr || '');
+    const legacyName = p.name || p.nameAr || '';
+    const legacyNameAr = p.nameAr || p.name || '';
+    const legacyDescription = p.description || p.customFields?.description || '';
+    const legacyDescriptionAr = p.descriptionAr || p.customFields?.descriptionAr || '';
+    if (unifiedBilingualFields) {
+      const unifiedName = isAr ? legacyNameAr : legacyName;
+      const unifiedDescription = isAr ? legacyDescriptionAr || legacyDescription : legacyDescription;
+      setFormName(unifiedName);
+      setFormNameAr(unifiedName);
+      setFormDescription(unifiedDescription);
+      setFormDescriptionAr(unifiedDescription);
+    } else {
+      setFormName(legacyName);
+      setFormNameAr(p.nameAr || '');
+      setFormDescription(legacyDescription);
+      setFormDescriptionAr(p.descriptionAr || p.customFields?.descriptionAr || '');
+    }
     const allCodes = getAllProductBarcodes(p);
     setFormSku(allCodes.length > 0 ? allCodes.join(' | ') : p.sku);
     setFormBarcode(allCodes[0] || p.barcode || '');
@@ -1638,49 +1655,103 @@ export const ProductsView: React.FC = () => {
 
             <div className="sm:col-span-4">
               <AppInput
-                label={isAr ? 'اسم المنتج (انجليزي / افتراضي)' : t.productName}
+                label={
+                  unifiedBilingualFields
+                    ? isAr
+                      ? 'اسم المنتج (عربي / إنجليزي)'
+                      : 'Product Name (Arabic / English)'
+                    : isAr
+                    ? 'اسم المنتج (انجليزي / افتراضي)'
+                    : t.productName
+                }
                 value={formName}
-                onChange={(e) => setFormName(e.target.value)}
-                placeholder={isAr ? 'مثال: Specialty Coffee Beans' : 'e.g. Specialty Coffee Beans'}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  setFormName(value);
+                  if (unifiedBilingualFields) setFormNameAr(value);
+                }}
+                dir={unifiedBilingualFields ? 'auto' : undefined}
+                placeholder={
+                  unifiedBilingualFields
+                    ? 'حناء خليجية / Henna 500g'
+                    : isAr
+                    ? 'مثال: Specialty Coffee Beans'
+                    : 'e.g. Specialty Coffee Beans'
+                }
                 required
                 autoFocus
               />
             </div>
 
-            <div className="sm:col-span-5">
-              <AppInput
-                label={isAr ? 'الاسم بالعربية' : 'Arabic Name (الاسم بالعربية)'}
-                value={formNameAr}
-                onChange={(e) => setFormNameAr(e.target.value)}
-                placeholder="مثال: بن قهوة مختصة"
-              />
-            </div>
+            {!unifiedBilingualFields && (
+              <div className="sm:col-span-5">
+                <AppInput
+                  label={isAr ? 'الاسم بالعربية' : 'Arabic Name (الاسم بالعربية)'}
+                  value={formNameAr}
+                  onChange={(e) => setFormNameAr(e.target.value)}
+                  placeholder="مثال: بن قهوة مختصة"
+                />
+              </div>
+            )}
           </div>
 
-          {/* Product Description (AR & EN) for Multi-Word Search */}
+          <label className="flex items-center gap-2 text-[11px] text-neutral-400 cursor-pointer">
+            <input
+              type="checkbox"
+              className="accent-amber-500"
+              checked={unifiedBilingualFields}
+              onChange={(e) => setUnifiedBilingualFields(e.target.checked)}
+            />
+            {isAr
+              ? 'حقل واحد للاسم والوصف (كما في QuickBooks POS) — يقبل العربية والإنجليزية معاً'
+              : 'Single bilingual name/description field (QBPOS style) — accepts Arabic and English together'}
+          </label>
+
+          {/* Product Description for Multi-Word Search */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <AppInput
-              label={isAr ? 'وصف المنتج (بالعربية - يظهر في البحث الشامل)' : 'Arabic Description (Searchable)'}
-              value={formDescriptionAr}
-              onChange={(e) => setFormDescriptionAr(e.target.value)}
+              label={
+                unifiedBilingualFields
+                  ? isAr
+                    ? 'وصف المنتج (عربي / إنجليزي)'
+                    : 'Product Description (Arabic / English)'
+                  : isAr
+                  ? 'وصف المنتج (بالعربية - يظهر في البحث الشامل)'
+                  : 'Arabic Description (Searchable)'
+              }
+              value={unifiedBilingualFields ? formDescription : formDescriptionAr}
+              onChange={(e) => {
+                const value = e.target.value;
+                if (unifiedBilingualFields) {
+                  setFormDescription(value);
+                  setFormDescriptionAr(value);
+                } else {
+                  setFormDescriptionAr(value);
+                }
+              }}
+              dir={unifiedBilingualFields ? 'auto' : undefined}
               placeholder={
-                isAr
+                unifiedBilingualFields
+                  ? 'اكتب الاسم أو الوصف بالعربية أو الإنجليزية أو كلاهما...'
+                  : isAr
                   ? 'اكتب تفاصيل أو كلمات مفتاحية للمنتج للبحث عنها بأي كلمة...'
                   : 'Arabic product description & searchable keywords...'
               }
               leftIcon={<FileText className="w-3.5 h-3.5 text-neutral-400" />}
             />
-            <AppInput
-              label={isAr ? 'وصف المنتج (انجليزي / إضافي)' : 'Product Description (Searchable Keywords)'}
-              value={formDescription}
-              onChange={(e) => setFormDescription(e.target.value)}
-              placeholder={
-                isAr
-                  ? 'Example: Herbal ammonia-free hair dye sachets...'
-                  : 'e.g. Herbal ammonia-free black henna hair dye sachets...'
-              }
-              leftIcon={<FileText className="w-3.5 h-3.5 text-neutral-400" />}
-            />
+            {!unifiedBilingualFields && (
+              <AppInput
+                label={isAr ? 'وصف المنتج (انجليزي / إضافي)' : 'Product Description (Searchable Keywords)'}
+                value={formDescription}
+                onChange={(e) => setFormDescription(e.target.value)}
+                placeholder={
+                  isAr
+                    ? 'Example: Herbal ammonia-free hair dye sachets...'
+                    : 'e.g. Herbal ammonia-free black henna hair dye sachets...'
+                }
+                leftIcon={<FileText className="w-3.5 h-3.5 text-neutral-400" />}
+              />
+            )}
           </div>
 
           {/* 2. SKU (Unified with Single/Multi-Barcode), Primary/Additional Barcodes & Expiry Date */}

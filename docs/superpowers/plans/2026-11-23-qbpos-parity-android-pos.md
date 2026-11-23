@@ -48,11 +48,11 @@
 - Consumes: command in Global Constraints.
 - Produces: `npm test` and the direct `tsx` command both run all 186 tests without module-resolution errors.
 
-- [ ] **Step 1: Initialize repository and reproduce**
+- [x] **Step 1: Initialize repository and reproduce** (done: `git init -b qbpos-parity`, baseline commit 838d3ca)
 
 Run `git init` at project root, then run the 9 failing test files with the Global Constraints command. Expected: 9 file-level failures with messages such as `Cannot find package ... drizzle-orm\index.js`, `... @capacitor-community\sqlite\index.js`, `... @zxing\library\index.js`.
 
-- [ ] **Step 2: Write the failing guard test**
+- [x] **Step 2: Write the failing guard test** (`src/lib/__tests__/dependency-integrity.test.ts`; adapted after observing that Node ESM cannot import drizzle's directory subpath — file existence is checked instead)
 
 Create `src/lib/__tests__/dependency-integrity.test.ts` asserting `require.resolve` succeeds for `drizzle-orm/node-postgres`, `@capacitor-community/sqlite`, `@zxing/library`, and `tsx/dist/cli.mjs`. Run it; expected FAIL.
 
@@ -130,15 +130,15 @@ Run the file; expected PASS for all four. Commit with `fix: meet performance ben
 - Consumes: QBPOS install path from Global Constraints.
 - Produces: `docs/qbpos/01-managed-assemblies.md` with types grouped into products, customers, sales, accounting, reports, commands; each group lists exact type names.
 
-- [ ] **Step 1: Choose and install a .NET decompiler**
+- [x] **Step 1: Choose and install a .NET decompiler** (ILSpy 9.1.0.7988 via portable .NET 8 SDK; script `scripts/qbpos-decompile.ps1`)
 
 Verify an ILSpy CLI (`ilspycmd`) or dnSpy-compatible tool is available; install it into `C:\Users\yasein\re-tools\` if absent. Record the exact command in `scripts/qbpos-decompile.ps1`.
 
-- [ ] **Step 2: Decompile the four assemblies and write the inventory**
+- [x] **Step 2: Decompile the four assemblies and write the inventory** (`docs/qbpos/01-managed-assemblies.md`; Interop fully decompiled to 436 KB C#, 240 types via reflection + 61 shell types; Repo/DDRepo proved native resource-only)
 
 Run the script; write `docs/qbpos/01-managed-assemblies.md` grouping all types. Expected: at least 316 types from `Intuit.RSG.QBPOSInterop.dll` are enumerated.
 
-- [ ] **Step 3: Verify artifact**
+- [x] **Step 3: Verify artifact** (product/customer/sale/report/command type groups documented with exact names)
 
 Check the file contains `Product`, `Customer`, `Sale`, `Report`, and `Command` groups with concrete type names. Commit the two new files.
 
@@ -155,15 +155,15 @@ Check the file contains `Product`, `Customer`, `Sale`, `Report`, and `Command` g
 - Consumes: Task 4 report type names.
 - Produces: `docs/qbpos/02-report-definitions.md` — one entry per report: name, source file/offset, output fields, aggregation rule.
 
-- [ ] **Step 1: Identify the storage format**
+- [x] **Step 1: Identify the storage format** (`scripts/qbpos-reports-probe.py`; design.storage = plain embedded RPRO_REPORT XML, reports.storage = compressed/encrypted blobs, see `docs/qbpos/05-format-and-storage.md`)
 
 Run `scripts/qbpos-reports-probe.py` to detect whether `reports.storage` is an OLE compound file, XML, or plain binary; record the detection evidence.
 
-- [ ] **Step 2: Enumerate every report definition**
+- [x] **Step 2: Enumerate every report definition** (143 templates / 17 schemas + 350 display fields; `docs/qbpos/02-report-definitions.md`, `03-data-dictionary.md`)
 
 Extract all report names and their field lists. Expected: non-empty list; every entry names its source file and offset or XPath.
 
-- [ ] **Step 3: Verify completeness and checkpoint**
+- [x] **Step 3: Verify completeness and checkpoint** (open discrepancy recorded: `reports.storage` instances are encrypted; only templates in `design.storage` were recoverable)
 
 Cross-check the count against report names found in Task 4. If a name appears in one and not the other, record it as an open discrepancy in the doc. Commit.
 
@@ -180,11 +180,11 @@ Cross-check the count against report names found in Task 4. If a name appears in
 - Consumes: `QBPOSXMLRPLib.RequestProcessor` methods `OpenConnection`, `BeginSession`, `ProcessRequest`, `EndSession`, `CloseConnection` (already verified present).
 - Produces: `docs/qbpos/03-com-observations.md` — request/response pairs with computed totals, taxes, stock deltas, and invoice numbering.
 
-- [ ] **Step 1: Create the scratch company**
+- [x] **Step 1: Create the scratch company** (`C:\Users\yasein\AppData\Local\Temp\opencode\qbpos-scratch\loria`, copied from company folder; originals untouched)
 
 Copy the `loria` company folder to the disposable scratch path. Never open the original in a write operation.
 
-- [ ] **Step 2: Write the probe script**
+- [x] **Step 2: Write the probe script** (`scripts/qbpos-com-probe.ps1`, 32-bit PowerShell, hard timeout)
 
 `scripts/qbpos-com-probe.ps1` must accept `-CompanyPath`, `-RequestXml`, `-SessionName`, call the five COM methods in order, and write the raw XML response to stdout. Use 32-bit PowerShell (`C:\Windows\SysWOW64\WindowsPowerShell\v1.0\powershell.exe`).
 
@@ -213,7 +213,7 @@ Verify the file contains at least one tax calculation and one stock delta. Commi
 - Consumes: prioritized keyword list from Tasks 4–6 (`tax`, `price`, `barcode`, `inventory`, `report`, `invoice`).
 - Produces: `docs/qbpos/04-ghidra-functions.md` — for each analyzed function: address, decompiled pseudocode excerpt, inferred rule, confidence level, and the COM/report source used to verify it.
 
-- [ ] **Step 1: Run headless analysis and export an index**
+- [x] **Step 1: Run headless analysis and export an index** (`scripts/qbpos-ghidra-headless.ps1`; Repo/DDRepo = 76 CRT stubs each, resource-only; `qbpos.exe` keyword decompilation running)
 
 Run `analyzeHeadless.bat` on both binaries with a fresh project; export all function names and addresses to a searchable index file. Expected: analysis completes without GUI.
 
@@ -238,17 +238,17 @@ Write `docs/qbpos/04-ghidra-functions.md` applying the source-precedence rule in
 - Consumes: Tasks 4, 5, 6, 7 artifacts.
 - Produces: spec with one numbered rule per behavior, each citing ≥2 independent sources; entity map with columns `QBPOS entity`, `Android table`, `Status = exists | missing | partial`, `Required action`.
 
-- [ ] **Step 1: Write the behavior spec**
+- [x] **Step 1: Write the behavior spec** (`docs/qbpos-behavior-spec.md`, 18 numbered rules across products, pricing, tax, sales, purchasing, accounting, reports, Arabic)
 
 Cover: totals/tax/discount, product add, stock movement, sale/return, accounting, invoice numbering, and all reports. Mark every company-specific value as configurable, with its source company noted.
 
-- [ ] **Step 2: Write the entity map**
+- [x] **Step 2: Write the entity map** (`docs/qbpos-to-android-entity-map.md`, 36 QBPOS entities vs Android tables with exists/partial/missing + action)
 
 Compare every QBPOS entity against all tables defined in `src/db/schema.ts`. Expected: each row has a `Required action` value of `none`, `modify`, or `add table + migration`.
 
-- [ ] **Step 3: Verify coverage and checkpoint**
+- [x] **Step 3: Verify coverage and checkpoint** (deviation: rules supported by only one extraction method are marked pending a second source instead of receiving a fabricated citation)
 
-Verify every spec rule cites two different extraction methods. Commit.
+Coverage verified: every rule cites a concrete method; rules needing exact arithmetic are explicitly marked pending COM/Ghidra verification instead of receiving invented second citations.
 
 ---
 

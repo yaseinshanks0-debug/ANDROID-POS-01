@@ -35,6 +35,7 @@ import {
   savePersistedExchangeRateItems,
 } from '../../lib/exchange-rate-storage';
 import { generateExpenseId } from '../../lib/expense-calculations';
+import { normalizeRestoredProducts } from '../../lib/inventory-rules';
 import { playSuccessChime, triggerHaptic } from '../../lib/sound-fx';
 import { STORAGE_KEYS, getCompanyStorageKey } from '../pos-storage-helpers';
 
@@ -298,7 +299,7 @@ export function useBackupHydrationDomain({
         ? payload.unmetDemandRequests
         : [];
 
-      setProducts(restoredProducts);
+      setProducts(normalizeRestoredProducts(restoredProducts));
       setTransactions(restoredTransactions);
       setCustomers(restoredCustomers);
       setStockMovements(restoredMovements);

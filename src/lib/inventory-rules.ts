@@ -305,6 +305,25 @@ export function matchesProductBarcode(
   return allCodes.some((c) => c.toLowerCase().includes(clean.toLowerCase()));
 }
 
+/**
+ * Builds an O(1) exact-barcode lookup over primary and secondary barcodes.
+ * The first product owning a code wins, matching the linear `find` behavior
+ * used before this index existed.
+ */
+export function buildProductBarcodeIndex<
+  T extends Pick<Product, 'barcode' | 'barcodes' | 'customFields'>
+>(products: readonly T[]): Map<string, T> {
+  const index = new Map<string, T>();
+  for (const product of products) {
+    for (const code of getAllProductBarcodes(product)) {
+      if (code && !index.has(code)) {
+        index.set(code, product);
+      }
+    }
+  }
+  return index;
+}
+
 export interface ScannedBarcodeResolution {
   ok: boolean;
   code: string;
@@ -440,6 +459,97 @@ export function getNextProductSerialNumber(
     if (s > maxSerial) maxSerial = s;
   });
   return maxSerial + 1;
+}
+
+/**
+ * Creates a locally generated product id that cannot collide with an existing product.
+ * Used when the backend API is unavailable and the product must still be editable/deletable.
+ */
+export function createUniqueProductId(
+  existingIds: Iterable<string>,
+  nowMs: number = Date.now(),
+  randomSuffix: string = Math.random().toString(36).slice(2, 8)
+): string {
+  const used = new Set(existingIds);
+  let id = `prod-${Math.floor(nowMs)}-${randomSuffix}`;
+  let attempt = 2;
+  while (used.has(id)) {
+    id = `prod-${Math.floor(nowMs)}-${randomSuffix}-${attempt}`;
+    attempt += 1;
+  }
+  return id;
+}
+
+function productIdentityKey(product: Product): string {
+  return [product.sku, product.barcode, product.name]
+    .map((value) => String(value ?? '').trim().toLowerCase())
+    .filter(Boolean)
+    .join('\u0000');
+}
+
+/**
+ * Repairs a restored/backup product list before it reaches React state.
+ *
+ * Old backups can contain the same physical item many times under one id (e.g. 33 records
+ * named `prod-coffee-1`). React keys and delete-by-id then become ambiguous, which is why
+ * duplicated items could not be removed. This function:
+ *   - collapses records with the same SKU/barcode/name into one canonical record,
+ *   - assigns a fresh unique id when two genuinely different items reuse the same id,
+ *   - backfills sequential serial numbers on legacy records.
+ *
+ * Arabic (or mixed Arabic/Latin) names/descriptions are copied verbatim — no truncation or
+ * character normalization is performed.
+ */
+export function normalizeRestoredProducts(products: Product[]): Product[] {
+  const normalized: Product[] = [];
+  const identityToIndex = new Map<string, number>();
+  const usedIds = new Set<string>();
+  const usedSerials = new Set<number>();
+  let nextSerial = 1;
+
+  (products || []).forEach((raw, idx) => {
+    if (!raw || typeof raw !== 'object') return;
+    const sku = String(raw.sku ?? '').trim();
+    const name = String(raw.name ?? '').trim();
+    if (!sku && !name) return;
+
+    const identity = productIdentityKey(raw);
+    const duplicateIndex = identityToIndex.get(identity);
+    if (duplicateIndex !== undefined) {
+      const existing = normalized[duplicateIndex];
+      const existingTime = new Date(existing.updatedAt || 0).getTime() || 0;
+      const incomingTime = new Date(raw.updatedAt || 0).getTime() || 0;
+      if (incomingTime > existingTime) {
+        normalized[duplicateIndex] = { ...raw, id: existing.id };
+      }
+      return;
+    }
+
+    let id = String(raw.id ?? '').trim() || `prod-restored-${idx + 1}`;
+    if (usedIds.has(id)) {
+      id = `prod-restored-${idx + 1}`;
+      while (usedIds.has(id)) id = `${id}-${idx + 1}`;
+    }
+    usedIds.add(id);
+    identityToIndex.set(identity, normalized.length);
+
+    let serial = getProductSerialNumber(raw, idx);
+    if (!Number.isFinite(serial) || serial <= 0 || usedSerials.has(serial)) {
+      serial = nextSerial;
+      while (usedSerials.has(serial)) serial += 1;
+    }
+    usedSerials.add(serial);
+    nextSerial = Math.max(nextSerial, serial + 1);
+
+    normalized.push({
+      ...raw,
+      id,
+      serialNumber: serial,
+      customFields: { ...(raw.customFields || {}), serialNumber: serial },
+    });
+  });
+
+  return normalized;
 }
 
 export interface ProductSearchIndexEntry {

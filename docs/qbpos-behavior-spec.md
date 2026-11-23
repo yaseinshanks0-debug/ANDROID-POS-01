@@ -35,13 +35,13 @@ Legend: `[DD]` = data dictionary (QBPOSRepo.dll), `[INTEROP]` = decompiled Intui
 
 **R-TAX-2 — Tax locations.** Per-store TaxLocation (Active, ID, IsDefault, Name, ShippingTaxable, Source). Default location = active + IsDefault. Shipping is taxable only if the location's ShippingTaxable is true. `[INTEROP LoadTaxes]` `[DD fldShipTaxCode/ShipTaxP/ShipTaxAmt]`
 
-**R-TAX-3 — Tax codes.** Company TaxCodeList (active codes). Item tax code selects the rate. Receipt stores TaxableSales; receipt items store TaxStr/TaxPStr and component/agency breakdown. `[INTEROP]` `[DD ReceiptTax]`
+**R-TAX-3 — Tax codes.** Only **active** codes from `TaxCodeList` are loaded; a code's display name falls back to its `Code` attribute when `Name` is empty. Default location = first entry with `Active && IsDefault`. Item tax code selects the rate. Receipt stores TaxableSales; receipt items store TaxStr/TaxPStr and component/agency breakdown. `[INTEROP LoadTaxes]` `[DD ReceiptTax]`
 
 **R-TAX-4 — Tax computation & rounding.** Exact order of operations (discount before tax? tax per line vs per receipt? rounding mode/half-up vs banker's, 2-decimal) is **pending `[GHIDRA]`/`[COM]`**. Must be verified before implementing; do not guess. `[GHIDRA pending]` `[COM pending]`
 
 ## D. Sale / Receipt
 
-**R-SALE-1 — Document types.** SalesReceipt, ReturnReceipt, Deposit, Refund, SalesOrder, Layaway, WorkOrder, WebOrder, WebReceipt, WebReturn; held variants. `[INTEROP SaleDocType/ExtendedDocType]`
+**R-SALE-1 — Document types.** SalesReceipt, ReturnReceipt, Deposit, Refund, SalesOrder, Layaway, WorkOrder, WebOrder, WebReceipt, WebReturn; held variants. Canonical machine names (from `DocTypeHelper.GetDocTypeName`, case-insensitive on parse): Receipt→"Sale", ReturnReceipt→"Return", Voucher→"Receive Items", ReturnVoucher→"Return to Vendor", QtyMemo→"Adjustment", CostMemo→"Cost Adjustment", SlipIn→"Transfer In", SlipOut→"Transfer Out", Creation→"Item Added", SO→"Sales Order", WO→"Work Order", PO→"Purchase Order", plus Held* variants. Android must store a stable type key and render an Arabic label; never parse localized display text. `[INTEROP DocTypeHelper]`
 
 **R-SALE-2 — Receipt totals.** Subtotal, Discount (+Disc%), Shipping, Total, TaxableSales, TotalSavings($/%), MSRP savings($/%). Total = Subtotal − Discount + Shipping + Tax (exact formula/rounding `[GHIDRA]`/`[COM]` pending). `[DD Receipt]`
 
@@ -67,7 +67,9 @@ Legend: `[DD]` = data dictionary (QBPOSRepo.dll), `[INTEROP]` = decompiled Intui
 
 **R-REPORT-2 — Report catalog.** All QBPOS report groups (from QBPOSDDRepo display dictionary) and 143 print templates (design.storage) are in scope; see `02-report-definitions.md`. Each report's aggregation rule is taken from its display-field `display_format` formula and `dd_description`. `[DD]` `[TPL]`
 
-**R-REPORT-3 — Company report templates are config.** Template selection/layout is per-company, not hardcoded. `[TPL]`
+**R-REPORT-3 — Company report templates are config.** Template selection/layout is per-company, not hardcoded. `[TPL]` `[INTEROP ReportExecuteHelper]`
+
+**R-REPORT-4 — Report execution pipeline.** A report is selected by a numeric **tag**; QBPOS resolves `GET report/config?tag={tag}` → report SID, creates an instance (`CreateInstance(sid)`), then pages results `GET report/results?instance={id}{filter}` in batches of 1000 rows into a `ReportDataList`. Column metadata (Caption, FieldId, DataSource, DataType, Dimension, Hidden, Sortable, SortOrder, Width) comes from `ReportColumn`; groups/subtotals/totals from `RowType`. Android should model reports as registry entries with tag→definition→rows, not hardcoded screens. `[INTEROP ReportExecuteHelper/ReportData/ReportColumn]`
 
 ## H. Arabic / RTL (first-class)
 

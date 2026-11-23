@@ -40,6 +40,7 @@ import {
 import {
   buildProductAuditTrail,
   calculateStockAdjustment,
+  createUniqueProductId,
   generateIdempotencyKey,
   generateTransactionId,
   getNextProductSerialNumber,
@@ -774,7 +775,7 @@ export function useCatalogAndCartDomain({
         console.warn('Backend API createProduct failed, saving locally:', err);
         created = {
           ...enrichedPayload,
-          id: `prod-${Date.now()}`,
+          id: createUniqueProductId(products.map((p) => p.id)),
           updatedAt: nowIso,
         };
       }
