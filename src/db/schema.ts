@@ -20,6 +20,19 @@ import {
 } from 'drizzle-orm/pg-core';
 import type { ProductCustomFields } from '../lib/types';
 
+/** QBPOS document statuses (SaleDocType / receiving / time-card lifecycles). */
+export const QBPOS_DOCUMENT_STATUS = {
+  open: 'open',
+  ordered: 'ordered',
+  committed: 'committed',
+  received: 'received',
+  held: 'held',
+  active: 'active',
+  completed: 'completed',
+  cancelled: 'cancelled',
+} as const;
+export type QbposDocumentStatus = (typeof QBPOS_DOCUMENT_STATUS)[keyof typeof QBPOS_DOCUMENT_STATUS];
+
 export interface CustomFieldValidationRules {
   min?: number;
   max?: number;
@@ -100,6 +113,16 @@ export const branches = pgTable('branches', {
   address: text('address'),
   phone: text('phone'),
   managerUserId: text('manager_user_id'),
+  // QBPOS StoreInfo / StoresPrefs fields.
+  storeCode: text('store_code'),
+  storeNumber: text('store_number'),
+  heading1: text('heading_1'),
+  heading2: text('heading_2'),
+  heading3: text('heading_3'),
+  heading4: text('heading_4'),
+  heading5: text('heading_5'),
+  heading6: text('heading_6'),
+  isHeadquarters: boolean('is_headquarters').default(false).notNull(),
   isMain: boolean('is_main').default(false).notNull(),
   isActive: boolean('is_active').default(true).notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
@@ -143,6 +166,9 @@ export const users = pgTable(
     passwordSalt: text('password_salt'),
     mustChangePassword: boolean('must_change_password').default(false).notNull(),
     tourProgressJson: jsonb('tour_progress_json').$type<Record<string, unknown>>().default({}),
+    // QBPOS Employee fields (entity map: users / partial).
+    employeeCode: text('employee_code'),
+    commissionEligible: boolean('commission_eligible').default(false).notNull(),
     isActive: boolean('is_active').default(true).notNull(),
     lastLoginAt: timestamp('last_login_at'),
     deactivatedAt: timestamp('deactivated_at'),
@@ -188,6 +214,30 @@ export const products = pgTable(
     sellingPrice: numeric('selling_price', { precision: 12, scale: 2 }).notNull().default('0.00'),
     stock: integer('stock').notNull().default(0),
     minStockAlert: integer('min_stock_alert').notNull().default(5),
+    // QBPOS InventoryItem fields (entity map: products / partial).
+    taxCode: text('tax_code'),
+    taxPercent: numeric('tax_percent', { precision: 5, scale: 2 }).default('0.00'),
+    msrp: numeric('msrp', { precision: 12, scale: 2 }),
+    priceLevel1: numeric('price_level_1', { precision: 12, scale: 2 }),
+    priceLevel2: numeric('price_level_2', { precision: 12, scale: 2 }),
+    priceLevel3: numeric('price_level_3', { precision: 12, scale: 2 }),
+    priceLevel4: numeric('price_level_4', { precision: 12, scale: 2 }),
+    alu: text('alu'),
+    attribute: text('attribute'),
+    size: text('size'),
+    manufacturer: text('manufacturer'),
+    serialTracking: boolean('serial_tracking').default(false).notNull(),
+    commissionEligible: boolean('commission_eligible').default(false).notNull(),
+    rewardsEligible: boolean('rewards_eligible').default(false).notNull(),
+    reorderPoint: integer('reorder_point').default(0).notNull(),
+    onOrderQty: integer('on_order_qty').default(0).notNull(),
+    heldQty: integer('held_qty').default(0).notNull(),
+    availableQty: integer('available_qty').default(0).notNull(),
+    marginPercent: numeric('margin_percent', { precision: 7, scale: 3 }),
+    markupPercent: numeric('markup_percent', { precision: 7, scale: 3 }),
+    lastReceivedDate: timestamp('last_received_date'),
+    lastSaleDate: timestamp('last_sale_date'),
+    unorderable: boolean('unorderable').default(false).notNull(),
     emoji: text('emoji').default('📦'),
     colorHex: text('color_hex').default('#d97706'),
     baseUomId: text('base_uom_id'),
@@ -222,10 +272,18 @@ export const suppliers = pgTable(
     id: text('id').primaryKey(),
     companyId: text('company_id').default('comp-default').notNull(),
     name: text('name').notNull(),
+    // QBPOS Vendor fields (entity map: suppliers / partial).
+    vendorCode: text('vendor_code'),
     contactName: text('contact_name'),
     phone: text('phone').notNull(),
     email: text('email'),
     address: text('address'),
+    street: text('street'),
+    city: text('city'),
+    state: text('state'),
+    zip: text('zip'),
+    terms: text('terms'),
+    taxId: text('tax_id'),
     taxNumber: text('tax_number'),
     createdAt: timestamp('created_at').defaultNow().notNull(),
   },
@@ -244,6 +302,11 @@ export const purchases = pgTable(
     totalAmount: numeric('total_amount', { precision: 12, scale: 2 }).notNull(),
     status: text('status').notNull().default('received'), // 'ordered', 'received', 'cancelled'
     notes: text('notes'),
+    // QBPOS Voucher fields (entity map: purchases / partial).
+    voucherStatus: text('voucher_status').default('received').notNull(),
+    freight: numeric('freight', { precision: 12, scale: 2 }).default('0.00').notNull(),
+    fees: numeric('fees', { precision: 12, scale: 2 }).default('0.00').notNull(),
+    memoLinkage: text('memo_linkage'),
     invoiceDate: timestamp('invoice_date').defaultNow().notNull(),
     createdAt: timestamp('created_at').defaultNow().notNull(),
   },
@@ -277,6 +340,11 @@ export const stockMovements = pgTable(
     newStock: integer('new_stock').notNull(),
     reason: text('reason').notNull(),
     referenceId: text('reference_id'),
+    // QBPOS Slip / QtyMemo / CostMemo fields.
+    documentType: text('document_type').default('QtyMemo').notNull(),
+    slipNumber: text('slip_number'),
+    costBefore: numeric('cost_before', { precision: 12, scale: 2 }),
+    costAfter: numeric('cost_after', { precision: 12, scale: 2 }),
     userId: text('user_id').references(() => users.id),
     timestamp: timestamp('timestamp').defaultNow().notNull(),
   },
@@ -297,6 +365,23 @@ export const customers = pgTable(
     phone: text('phone').notNull(),
     email: text('email'),
     notes: text('notes'),
+    // QBPOS Customer fields (entity map: customers / partial).
+    firstName: text('first_name'),
+    lastName: text('last_name'),
+    company: text('company'),
+    billToStreet: text('bill_to_street'),
+    billToCity: text('bill_to_city'),
+    billToState: text('bill_to_state'),
+    billToZip: text('bill_to_zip'),
+    phone2: text('phone_2'),
+    phone3: text('phone_3'),
+    phone4: text('phone_4'),
+    taxCode: text('tax_code'),
+    priceLevel: text('price_level'),
+    creditLimit: numeric('credit_limit', { precision: 12, scale: 2 }).default('0.00').notNull(),
+    accountBalance: numeric('account_balance', { precision: 12, scale: 2 }).default('0.00').notNull(),
+    rewardsBalance: integer('rewards_balance').default(0).notNull(),
+    acceptChecks: boolean('accept_checks').default(false).notNull(),
     totalSpent: numeric('total_spent', { precision: 12, scale: 2 }).default('0.00').notNull(),
     transactionCount: integer('transaction_count').default(0).notNull(),
     loyaltyPoints: integer('loyalty_points').default(0).notNull(),
@@ -329,6 +414,19 @@ export const sales = pgTable(
     paymentMethod: text('payment_method').notNull(), // 'cash', 'card', 'qr_nfc'
     amountTendered: numeric('amount_tendered', { precision: 12, scale: 2 }).notNull(),
     changeDue: numeric('change_due', { precision: 12, scale: 2 }).default('0.00').notNull(),
+    // QBPOS Receipt fields (entity map: sales / partial).
+    receiptType: text('receipt_type').default('SalesReceipt').notNull(),
+    taxLocation: text('tax_location'),
+    shipping: numeric('shipping', { precision: 12, scale: 2 }).default('0.00').notNull(),
+    shippingTaxCode: text('shipping_tax_code'),
+    shippingTaxPercent: numeric('shipping_tax_percent', { precision: 5, scale: 2 }).default('0.00').notNull(),
+    shippingAmount: numeric('shipping_amount', { precision: 12, scale: 2 }).default('0.00').notNull(),
+    taxableSales: numeric('taxable_sales', { precision: 12, scale: 2 }).default('0.00').notNull(),
+    totalSavings: numeric('total_savings', { precision: 12, scale: 2 }).default('0.00').notNull(),
+    totalMSRPSavings: numeric('total_msrp_savings', { precision: 12, scale: 2 }).default('0.00').notNull(),
+    promoCode: text('promo_code'),
+    tenderTip: numeric('tender_tip', { precision: 12, scale: 2 }).default('0.00').notNull(),
+    comments: text('comments'),
     status: text('status').notNull().default('completed'), // 'completed', 'voided'
     syncStatus: text('sync_status').notNull().default('synced'),
     timestamp: timestamp('timestamp').defaultNow().notNull(),
@@ -351,6 +449,19 @@ export const saleItems = pgTable('sale_items', {
   unitPrice: numeric('unit_price', { precision: 12, scale: 2 }).notNull(),
   discountPercent: numeric('discount_percent', { precision: 5, scale: 2 }).default('0.00').notNull(),
   total: numeric('total', { precision: 12, scale: 2 }).notNull(),
+  // QBPOS ReceiptItem fields (entity map: sale_items / partial).
+  originalPrice: numeric('original_price', { precision: 12, scale: 2 }),
+  priceLevel: text('price_level'),
+  extCost: numeric('ext_cost', { precision: 12, scale: 2 }).default('0.00').notNull(),
+  extDiscount: numeric('ext_discount', { precision: 12, scale: 2 }).default('0.00').notNull(),
+  extTax: numeric('ext_tax', { precision: 12, scale: 2 }).default('0.00').notNull(),
+  unitDiscount: numeric('unit_discount', { precision: 12, scale: 2 }).default('0.00').notNull(),
+  realDiscountPercent: numeric('real_discount_percent', { precision: 5, scale: 2 }).default('0.00').notNull(),
+  commissionPercent: numeric('commission_percent', { precision: 5, scale: 2 }).default('0.00').notNull(),
+  commissionAmount: numeric('commission_amount', { precision: 12, scale: 2 }).default('0.00').notNull(),
+  taxCode: text('tax_code'),
+  returnedFlag: boolean('returned_flag').default(false).notNull(),
+  kitFlag: boolean('kit_flag').default(false).notNull(),
 });
 
 // 11. Payments
@@ -362,6 +473,10 @@ export const payments = pgTable('payments', {
   amountTendered: numeric('amount_tendered', { precision: 12, scale: 2 }).notNull(),
   changeDue: numeric('change_due', { precision: 12, scale: 2 }).default('0.00').notNull(),
   reference: text('reference'),
+  // QBPOS TenderItem fields: cash/check/credit/debit/gift/giftCard/account/deposit
+  // are represented by `method`; tip and card metadata are additional.
+  tipAmount: numeric('tip_amount', { precision: 12, scale: 2 }).default('0.00').notNull(),
+  cardType: text('card_type'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
@@ -425,6 +540,12 @@ export const storeSettings = pgTable('store_settings', {
   currency: text('currency').default('SDG').notNull(),
   taxRatePercent: numeric('tax_rate_percent', { precision: 5, scale: 2 }).default('8.50').notNull(),
   isTaxInclusive: boolean('is_tax_inclusive').default(false).notNull(),
+  // QBPOS Preferences groups — company-scoped configuration, never code constants.
+  taxes: jsonb('taxes').$type<Record<string, unknown>>().default({}),
+  priceLevels: jsonb('price_levels').$type<Record<string, unknown>[]>().default([]),
+  general: jsonb('general').$type<Record<string, unknown>>().default({}),
+  sales: jsonb('sales').$type<Record<string, unknown>>().default({}),
+  merchant: jsonb('merchant').$type<Record<string, unknown>>().default({}),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });
 
@@ -1074,4 +1195,229 @@ export const companyInvitations = pgTable(
     ),
   ]
 );
+
+// ---------------------------------------------------------------------------
+// QBPOS parity tables (entity map rows with Required action = "add table").
+// All statuses use QBPOS_DOCUMENT_STATUS values; company-specific numbers stay
+// in storeSettings and are never hardcoded here.
+// ---------------------------------------------------------------------------
+
+/** QBPOS PO / POItem — ordered quantity is distinct from received quantity. */
+export const purchaseOrders = pgTable(
+  'purchase_orders',
+  {
+    id: text('id').primaryKey(),
+    companyId: text('company_id').default('comp-default').notNull(),
+    orderNumber: text('order_number').notNull(),
+    supplierId: text('supplier_id').references(() => suppliers.id),
+    branchId: text('branch_id').references(() => branches.id),
+    status: text('status').default(QBPOS_DOCUMENT_STATUS.ordered).notNull(),
+    orderDate: timestamp('order_date').defaultNow().notNull(),
+    expectedDate: timestamp('expected_date'),
+    totalAmount: numeric('total_amount', { precision: 12, scale: 2 }).default('0.00').notNull(),
+    notes: text('notes'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [
+    index('purchase_orders_company_idx').on(table.companyId),
+    uniqueIndex('purchase_orders_number_idx').on(table.companyId, table.orderNumber),
+  ]
+);
+
+export const purchaseOrderItems = pgTable('purchase_order_items', {
+  id: text('id').primaryKey(),
+  orderId: text('order_id')
+    .references(() => purchaseOrders.id, { onDelete: 'cascade' })
+    .notNull(),
+  productId: text('product_id')
+    .references(() => products.id)
+    .notNull(),
+  quantityOrdered: integer('quantity_ordered').notNull(),
+  quantityReceived: integer('quantity_received').default(0).notNull(),
+  unitCost: numeric('unit_cost', { precision: 12, scale: 2 }).notNull(),
+  totalCost: numeric('total_cost', { precision: 12, scale: 2 }).notNull(),
+});
+
+/** QBPOS SO / SOItem — committed quantity and deposit tracking. */
+export const salesOrders = pgTable(
+  'sales_orders',
+  {
+    id: text('id').primaryKey(),
+    companyId: text('company_id').default('comp-default').notNull(),
+    orderNumber: text('order_number').notNull(),
+    customerId: text('customer_id').references(() => customers.id),
+    branchId: text('branch_id').references(() => branches.id),
+    status: text('status').default(QBPOS_DOCUMENT_STATUS.open).notNull(),
+    orderDate: timestamp('order_date').defaultNow().notNull(),
+    totalAmount: numeric('total_amount', { precision: 12, scale: 2 }).default('0.00').notNull(),
+    depositAmount: numeric('deposit_amount', { precision: 12, scale: 2 }).default('0.00').notNull(),
+    notes: text('notes'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [
+    index('sales_orders_company_idx').on(table.companyId),
+    uniqueIndex('sales_orders_number_idx').on(table.companyId, table.orderNumber),
+  ]
+);
+
+export const salesOrderItems = pgTable('sales_order_items', {
+  id: text('id').primaryKey(),
+  orderId: text('order_id')
+    .references(() => salesOrders.id, { onDelete: 'cascade' })
+    .notNull(),
+  productId: text('product_id')
+    .references(() => products.id)
+    .notNull(),
+  quantity: integer('quantity').notNull(),
+  quantityCommitted: integer('quantity_committed').default(0).notNull(),
+  unitPrice: numeric('unit_price', { precision: 12, scale: 2 }).notNull(),
+  total: numeric('total', { precision: 12, scale: 2 }).notNull(),
+});
+
+/** QBPOS Layaway — payment schedule with held inventory. */
+export const layaways = pgTable(
+  'layaways',
+  {
+    id: text('id').primaryKey(),
+    companyId: text('company_id').default('comp-default').notNull(),
+    saleId: text('sale_id').references(() => sales.id),
+    customerId: text('customer_id').references(() => customers.id),
+    status: text('status').default(QBPOS_DOCUMENT_STATUS.held).notNull(),
+    totalAmount: numeric('total_amount', { precision: 12, scale: 2 }).notNull(),
+    balanceDue: numeric('balance_due', { precision: 12, scale: 2 }).default('0.00').notNull(),
+    dueDate: timestamp('due_date'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [index('layaways_company_idx').on(table.companyId)]
+);
+
+/** QBPOS WorkOrder (SaleDocType.WorkOrder = 7). */
+export const workOrders = pgTable(
+  'work_orders',
+  {
+    id: text('id').primaryKey(),
+    companyId: text('company_id').default('comp-default').notNull(),
+    orderNumber: text('order_number').notNull(),
+    customerId: text('customer_id').references(() => customers.id),
+    status: text('status').default(QBPOS_DOCUMENT_STATUS.open).notNull(),
+    totalAmount: numeric('total_amount', { precision: 12, scale: 2 }).default('0.00').notNull(),
+    notes: text('notes'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [uniqueIndex('work_orders_number_idx').on(table.companyId, table.orderNumber)]
+);
+
+/** QBPOS Discount / DiscItem — named promotions and per-item price levels 1..5. */
+export const discounts = pgTable(
+  'discounts',
+  {
+    id: text('id').primaryKey(),
+    companyId: text('company_id').default('comp-default').notNull(),
+    code: text('code').notNull(),
+    name: text('name').notNull(),
+    nameAr: text('name_ar'),
+    percent: numeric('percent', { precision: 5, scale: 2 }),
+    amount: numeric('amount', { precision: 12, scale: 2 }),
+    active: boolean('active').default(true).notNull(),
+    conflictsWith: text('conflicts_with'),
+  },
+  (table) => [uniqueIndex('discounts_code_idx').on(table.companyId, table.code)]
+);
+
+export const discountItems = pgTable('discount_items', {
+  id: text('id').primaryKey(),
+  discountId: text('discount_id')
+    .references(() => discounts.id, { onDelete: 'cascade' })
+    .notNull(),
+  productId: text('product_id')
+    .references(() => products.id)
+    .notNull(),
+  discountPrice1: numeric('discount_price_1', { precision: 12, scale: 2 }),
+  discountPrice2: numeric('discount_price_2', { precision: 12, scale: 2 }),
+  discountPrice3: numeric('discount_price_3', { precision: 12, scale: 2 }),
+  discountPrice4: numeric('discount_price_4', { precision: 12, scale: 2 }),
+  discountPrice5: numeric('discount_price_5', { precision: 12, scale: 2 }),
+});
+
+/** QBPOS PriceAdjustment — markdown history. */
+export const priceAdjustments = pgTable(
+  'price_adjustments',
+  {
+    id: text('id').primaryKey(),
+    companyId: text('company_id').default('comp-default').notNull(),
+    productId: text('product_id')
+      .references(() => products.id)
+      .notNull(),
+    oldPrice: numeric('old_price', { precision: 12, scale: 2 }).notNull(),
+    newPrice: numeric('new_price', { precision: 12, scale: 2 }).notNull(),
+    changePercent: numeric('change_percent', { precision: 7, scale: 3 }),
+    effectiveDate: timestamp('effective_date').defaultNow().notNull(),
+    reason: text('reason'),
+  },
+  (table) => [index('price_adjustments_product_idx').on(table.productId)]
+);
+
+/** QBPOS EFT — card authorization details (optional for v1). */
+export const eftTransactions = pgTable(
+  'eft_transactions',
+  {
+    id: text('id').primaryKey(),
+    companyId: text('company_id').default('comp-default').notNull(),
+    saleId: text('sale_id').references(() => sales.id),
+    cardType: text('card_type'),
+    authCode: text('auth_code'),
+    last4: text('last4'),
+    amount: numeric('amount', { precision: 12, scale: 2 }).notNull(),
+    status: text('status').default(QBPOS_DOCUMENT_STATUS.completed).notNull(),
+    timestamp: timestamp('timestamp').defaultNow().notNull(),
+  },
+  (table) => [index('eft_transactions_company_idx').on(table.companyId)]
+);
+
+/** QBPOS TimeCard — employee clock in/out. */
+export const timeCards = pgTable(
+  'time_cards',
+  {
+    id: text('id').primaryKey(),
+    companyId: text('company_id').default('comp-default').notNull(),
+    employeeId: text('employee_id')
+      .references(() => users.id)
+      .notNull(),
+    clockIn: timestamp('clock_in').notNull(),
+    clockOut: timestamp('clock_out'),
+    breakMinutes: integer('break_minutes').default(0).notNull(),
+  },
+  (table) => [index('time_cards_employee_idx').on(table.employeeId)]
+);
+
+/** QBPOS PI — physical inventory worksheets. */
+export const physicalInventoryCounts = pgTable(
+  'physical_inventory_counts',
+  {
+    id: text('id').primaryKey(),
+    companyId: text('company_id').default('comp-default').notNull(),
+    productId: text('product_id')
+      .references(() => products.id)
+      .notNull(),
+    branchId: text('branch_id').references(() => branches.id),
+    countedQuantity: integer('counted_quantity').notNull(),
+    systemQuantity: integer('system_quantity').notNull(),
+    difference: integer('difference').notNull(),
+    countedAt: timestamp('counted_at').defaultNow().notNull(),
+    userId: text('user_id').references(() => users.id),
+  },
+  (table) => [index('physical_inventory_counts_company_idx').on(table.companyId)]
+);
+
+/** QBPOS ReceiptTax — per-agency/component tax on a receipt. */
+export const receiptTaxComponents = pgTable('receipt_tax_components', {
+  id: text('id').primaryKey(),
+  saleId: text('sale_id')
+    .references(() => sales.id, { onDelete: 'cascade' })
+    .notNull(),
+  taxCode: text('tax_code').notNull(),
+  taxAgency: text('tax_agency'),
+  taxableAmount: numeric('taxable_amount', { precision: 12, scale: 2 }).notNull(),
+  taxAmount: numeric('tax_amount', { precision: 12, scale: 2 }).notNull(),
+});
 
