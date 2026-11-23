@@ -1452,7 +1452,7 @@ export const ReportsView: React.FC = () => {
                     setSelectedRateChartCurrency(item.currency);
                     setRateInputDraft(String(item.currentRate));
                   }}
-                  className={`p-3.5 rounded-2xl border text-left transition-all flex flex-col justify-between gap-2.5 ${
+                  className={`p-3.5 rounded-2xl border text-start transition-all flex flex-col justify-between gap-2.5 ${
                     isSelected
                       ? 'bg-neutral-900 border-amber-500 shadow-sm'
                       : 'bg-neutral-950/80 border-neutral-800 hover:border-neutral-700'
@@ -1510,7 +1510,7 @@ export const ReportsView: React.FC = () => {
                       <span className="text-[10px] font-mono text-neutral-400">SDG</span>
                     </div>
 
-                    <div className="text-right">
+                    <div className="text-end">
                       <span className="text-[10px] text-neutral-500 block">
                         {isAr ? 'السعر السابق' : 'Previous'}
                       </span>
@@ -1774,7 +1774,7 @@ export const ReportsView: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className="text-right shrink-0">
+                  <div className="text-end shrink-0">
                     <span className="text-base font-extrabold font-mono text-emerald-400 tabular-nums block">
                       {formatCurrency(prod.revenue, settings.currency, settings.language)}
                     </span>
