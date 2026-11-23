@@ -13,7 +13,33 @@ const path = require('node:path');
 const projectRoot = path.resolve(__dirname, '..');
 const nodeModulesDir = path.join(projectRoot, 'node_modules');
 
+// Package roots required by the app and the direct `tsx` test runner.
+// `postinstall` used to run this optimizer, so losing any of these broke both
+// runtime and test resolution. Exact matches only: sub-paths such as
+// `@zxing/library/umd` and `tsx/node_modules/esbuild` remain prunable.
+const PROTECTED_RUNTIME_PATHS = [
+  'node_modules/drizzle-orm/node-postgres',
+  'node_modules/@capacitor-community/sqlite',
+  'node_modules/@zxing/library',
+  'node_modules/tsx',
+];
+
+function isProtectedRuntimePath(relativePath) {
+  const normalized = path
+    .relative(projectRoot, path.resolve(projectRoot, relativePath))
+    .split(path.sep)
+    .join('/');
+  return PROTECTED_RUNTIME_PATHS.includes(normalized);
+}
+
 function removePathSafe(targetPath) {
+  const relative = path
+    .relative(projectRoot, path.resolve(targetPath))
+    .split(path.sep)
+    .join('/');
+  if (isProtectedRuntimePath(relative)) {
+    return false;
+  }
   try {
     if (fs.existsSync(targetPath)) {
       fs.rmSync(targetPath, { recursive: true, force: true });
@@ -194,4 +220,4 @@ if (require.main === module) {
   pruneDirectory();
 }
 
-module.exports = { pruneDirectory };
+module.exports = { pruneDirectory, isProtectedRuntimePath };
