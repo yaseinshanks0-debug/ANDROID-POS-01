@@ -17,6 +17,7 @@ import {
   formatProductBarcodeSku,
   getProductExpiryStatus,
   matchesProductBarcode,
+  buildProductBarcodeIndex,
   resolveScannedProductBarcode,
   getProductSerialNumber,
   formatProductSerialNumber,
@@ -84,6 +85,19 @@ test('normalizeProductBarcodes and matchesProductBarcode handle multiple barcode
   assert.equal(matchesProductBarcode(prod, 'BOX-9988', false), true);
   assert.equal(matchesProductBarcode(prod, 'BOX-9988', true), false);
   assert.equal(matchesProductBarcode(prod, '999999999999', true), false);
+});
+
+test('buildProductBarcodeIndex maps primary and secondary barcodes to the first product and ignores duplicates', () => {
+  const first = { id: 'prod-1', barcode: '100', barcodes: ['100', 'ALT-1', 'ALT-2'] };
+  const second = { id: 'prod-2', barcode: '200', barcodes: ['200', 'ALT-1'] };
+
+  const index = buildProductBarcodeIndex([first, second]);
+
+  assert.equal(index.get('100'), first);
+  assert.equal(index.get('ALT-1'), first, 'first product wins a duplicated barcode');
+  assert.equal(index.get('ALT-2'), first);
+  assert.equal(index.get('200'), second);
+  assert.equal(index.get('MISSING'), undefined);
 });
 
 test('resolveScannedProductBarcode adds camera-scanned barcodes, rejects empty input without auto-generating, and detects duplicates/conflicts', () => {

@@ -331,16 +331,26 @@ export function getCartItemUnitPricing(
       ? 'pack'
       : 'unit';
 
-  const converted =
-    targetCurrency && exchangeRates
-      ? getProductPricesInCurrency(item.product, targetCurrency, exchangeRates)
-      : {
-          sellingPrice: item.product.sellingPrice,
-          packSellingPrice: pkg.packSellingPrice,
-        };
+  // Only the active sale price is needed here. Calling getProductPricesInCurrency
+  // rebuilt the packaging and converted cost/profit/margins on every cart line.
+  const shouldConvert = Boolean(targetCurrency && exchangeRates);
+  const sourceCurrency = (
+    item.product.priceCurrency ||
+    item.product.customFields?.priceCurrency ||
+    'SDG'
+  )
+    .toString()
+    .toUpperCase()
+    .trim();
+  const convertPrice = (amount: number): number =>
+    shouldConvert && targetCurrency && exchangeRates
+      ? convertCurrencyAmount(amount, sourceCurrency, targetCurrency, exchangeRates)
+      : amount;
 
   const unitPrice =
-    resolvedSaleUnit === 'pack' ? converted.packSellingPrice : converted.sellingPrice;
+    resolvedSaleUnit === 'pack'
+      ? convertPrice(pkg.packSellingPrice)
+      : convertPrice(item.product.sellingPrice);
   const stockUnitsPerItem = resolvedSaleUnit === 'pack' ? pkg.unitsPerPack : 1;
   const totalStockUnitsRequired = Math.max(0, item.quantity * stockUnitsPerItem);
 
@@ -864,6 +874,122 @@ export interface ConvertedTransactionView {
   hasRateChanged: boolean;
 }
 
+type CurrencyRateResolver = (code: string) => number;
+
+interface CurrencyConverterContext {
+  sourceCurrency: string;
+  targetCurrency: string;
+  anchorCurrency: string;
+  mode: SalesRateValuationMode;
+  liveRate: CurrencyRateResolver;
+  snapshotRate: CurrencyRateResolver;
+}
+
+function normalizeCurrencyCode(code: string | undefined, fallback: string = 'SDG'): string {
+  return (code || fallback).toString().toUpperCase().trim();
+}
+
+function buildLiveExchangeRates(
+  currentExchangeRates: Record<string, number> = DEFAULT_BASELINE_EXCHANGE_RATES
+): Record<string, number> {
+  return {
+    ...DEFAULT_BASELINE_EXCHANGE_RATES,
+    ...(currentExchangeRates || {}),
+    SDG: 1,
+  };
+}
+
+function createRateMapResolver(rates: Record<string, number>): CurrencyRateResolver {
+  return (code: string): number => {
+    const rate = rates[normalizeCurrencyCode(code)];
+    return rate && rate > 0 ? Number(rate) : 1;
+  };
+}
+
+/**
+ * Mirrors snapshotRates = baseline → tx snapshot → SDG:1 → exchangeRateUsed override,
+ * but resolves only the few currency codes a conversion actually needs.
+ */
+function createSnapshotRateResolver(tx: Transaction, anchorCurrency: string): CurrencyRateResolver {
+  const txCurrency = normalizeCurrencyCode(tx.currency);
+  const anchor = normalizeCurrencyCode(anchorCurrency, 'USD');
+  const overrideCode =
+    tx.exchangeRateUsed && tx.exchangeRateUsed > 0
+      ? txCurrency !== 'SDG'
+        ? txCurrency
+        : anchor
+      : null;
+
+  return (code: string): number => {
+    const normalized = normalizeCurrencyCode(code);
+    if (overrideCode && normalized === overrideCode) return Number(tx.exchangeRateUsed);
+    if (normalized === 'SDG') return 1;
+
+    const snapshotRate = tx.exchangeRatesSnapshot?.[normalized];
+    if (snapshotRate && snapshotRate > 0) return Number(snapshotRate);
+    const baselineRate = DEFAULT_BASELINE_EXCHANGE_RATES[normalized];
+    return baselineRate && baselineRate > 0 ? Number(baselineRate) : 1;
+  };
+}
+
+function buildTransactionSnapshotRates(
+  tx: Transaction,
+  anchorCurrency: string
+): Record<string, number> {
+  const snapshotRates: Record<string, number> = {
+    ...DEFAULT_BASELINE_EXCHANGE_RATES,
+    ...(tx.exchangeRatesSnapshot || {}),
+    SDG: 1,
+  };
+
+  if (tx.exchangeRateUsed && tx.exchangeRateUsed > 0) {
+    if (normalizeCurrencyCode(tx.currency) !== 'SDG') {
+      snapshotRates[normalizeCurrencyCode(tx.currency)] = Number(tx.exchangeRateUsed);
+    } else {
+      snapshotRates[normalizeCurrencyCode(anchorCurrency, 'USD')] = Number(tx.exchangeRateUsed);
+    }
+  }
+
+  return snapshotRates;
+}
+
+/**
+ * Precomputes all rates once per converter so 5,000-transaction reports do not
+ * rebuild rate maps or normalize currency strings for every amount.
+ */
+function createCurrencyConverter(
+  context: CurrencyConverterContext
+): (amount: number, evalMode?: SalesRateValuationMode) => number {
+  const txCurrency = normalizeCurrencyCode(context.sourceCurrency);
+  const target = normalizeCurrencyCode(context.targetCurrency);
+  const anchor = normalizeCurrencyCode(context.anchorCurrency, 'USD');
+  const sameCurrency = txCurrency === target;
+
+  const liveFrom = txCurrency === 'SDG' ? 1 : context.liveRate(txCurrency);
+  const liveTo = target === 'SDG' ? 1 : context.liveRate(target);
+  const snapshotFrom = txCurrency === 'SDG' ? 1 : context.snapshotRate(txCurrency);
+  const snapshotTo = target === 'SDG' ? 1 : context.snapshotRate(target);
+  const anchorSnapshot = anchor === 'SDG' ? 1 : context.snapshotRate(anchor);
+  const anchorLive = anchor === 'SDG' ? 1 : context.liveRate(anchor);
+
+  return (amount: number, evalMode: SalesRateValuationMode = context.mode): number => {
+    if (!Number.isFinite(amount) || amount <= 0) return 0;
+
+    if (evalMode === 'historical') {
+      return sameCurrency
+        ? roundCurrencyValue(amount)
+        : roundCurrencyValue((amount * snapshotFrom) / snapshotTo);
+    }
+
+    if (evalMode === 'indexed') {
+      const anchorAmountRaw = (amount * snapshotFrom) / anchorSnapshot;
+      return roundCurrencyValue((anchorAmountRaw * anchorLive) / liveTo);
+    }
+
+    return sameCurrency ? roundCurrencyValue(amount) : roundCurrencyValue((amount * liveFrom) / liveTo);
+  };
+}
+
 /**
  * Converts all monetary fields of a Transaction into targetCurrency according to the chosen
  * exchange rate valuation mode:
@@ -883,69 +1009,16 @@ export function getConvertedTransactionView(
   const target = (targetCurrency || 'SDG').toString().toUpperCase().trim();
   const anchor = (anchorCurrency || 'USD').toString().toUpperCase().trim();
 
-  const liveRates: Record<string, number> = {
-    ...DEFAULT_BASELINE_EXCHANGE_RATES,
-    ...(currentExchangeRates || {}),
-    SDG: 1,
-  };
-
-  const snapshotRates: Record<string, number> = {
-    ...DEFAULT_BASELINE_EXCHANGE_RATES,
-    ...(tx.exchangeRatesSnapshot || {}),
-    SDG: 1,
-  };
-
-  if (tx.exchangeRateUsed && tx.exchangeRateUsed > 0) {
-    if (txCurrency !== 'SDG') {
-      snapshotRates[txCurrency] = Number(tx.exchangeRateUsed);
-    } else {
-      snapshotRates[anchor] = Number(tx.exchangeRateUsed);
-    }
-  }
-
-  const convertAmount = (amount: number, evalMode: SalesRateValuationMode): number => {
-    if (!Number.isFinite(amount) || amount <= 0) return 0;
-
-    if (evalMode === 'historical') {
-      return convertCurrencyAmount(amount, txCurrency, target, snapshotRates);
-    }
-
-    if (evalMode === 'indexed') {
-      const txRateSnapshot =
-        txCurrency === 'SDG'
-          ? 1
-          : snapshotRates[txCurrency] && snapshotRates[txCurrency] > 0
-          ? Number(snapshotRates[txCurrency])
-          : 1;
-      const anchorRateSnapshot =
-        anchor === 'SDG'
-          ? 1
-          : snapshotRates[anchor] && snapshotRates[anchor] > 0
-          ? Number(snapshotRates[anchor])
-          : 1;
-
-      const anchorAmountRaw = (amount * txRateSnapshot) / anchorRateSnapshot;
-
-      const anchorRateLive =
-        anchor === 'SDG'
-          ? 1
-          : liveRates[anchor] && liveRates[anchor] > 0
-          ? Number(liveRates[anchor])
-          : 1;
-      const targetRateLive =
-        target === 'SDG'
-          ? 1
-          : liveRates[target] && liveRates[target] > 0
-          ? Number(liveRates[target])
-          : 1;
-
-      const finalTargetRaw = (anchorAmountRaw * anchorRateLive) / targetRateLive;
-      return roundCurrencyValue(finalTargetRaw);
-    }
-
-    // Default: 'live'
-    return convertCurrencyAmount(amount, txCurrency, target, liveRates);
-  };
+  const liveRates = buildLiveExchangeRates(currentExchangeRates);
+  const snapshotRates = buildTransactionSnapshotRates(tx, anchor);
+  const convertAmount = createCurrencyConverter({
+    sourceCurrency: txCurrency,
+    targetCurrency: target,
+    anchorCurrency: anchor,
+    liveRate: createRateMapResolver(liveRates),
+    snapshotRate: createRateMapResolver(snapshotRates),
+    mode,
+  });
 
   const rawPaid = tx.amountPaid !== undefined ? tx.amountPaid : tx.grandTotal;
   const rawDebt = tx.debtAmount || 0;
@@ -1890,25 +1963,49 @@ export function computeDailyRevenueTrends(
   }
 
   const completedTx = (transactions || []).filter((t) => t && t.status === 'completed');
+  const target = (targetCurrency || 'SDG').toString().toUpperCase().trim();
+  const anchor = (anchorCurrency || 'USD').toString().toUpperCase().trim();
+  // Built once per report instead of per transaction: the old path called
+  // getConvertedTransactionView 5,000 times and converted 11 fields per sale.
+  const liveRates = buildLiveExchangeRates(currentExchangeRates);
+  const liveRate = createRateMapResolver(liveRates);
+  // Reports commonly repeat timestamps across many sales; parse each distinct
+  // timestamp once instead of constructing 5,000 Date objects.
+  const dateKeyCache = new Map<string, string>();
+  const converterCache = new Map<string, (amount: number) => number>();
 
   for (const tx of completedTx) {
-    const txDate = new Date(tx.timestamp);
-    if (isNaN(txDate.getTime())) continue;
-    const key = toLocalDateKey(txDate);
+    let key = dateKeyCache.get(tx.timestamp);
+    if (key === undefined) {
+      const txDate = new Date(tx.timestamp);
+      key = isNaN(txDate.getTime()) ? '' : toLocalDateKey(txDate);
+      dateKeyCache.set(tx.timestamp, key);
+    }
+    if (!key) continue;
     const bucket = bucketsMap.get(key);
     if (!bucket) continue;
 
-    const converted = getConvertedTransactionView(
-      tx,
-      targetCurrency,
-      currentExchangeRates,
-      valuationMode,
-      anchorCurrency
-    );
+    const txCurrency = normalizeCurrencyCode(tx.currency);
+    const converterKey = `${txCurrency}|${tx.exchangeRateUsed}|${JSON.stringify(
+      tx.exchangeRatesSnapshot || null
+    )}`;
+    let convertAmount = converterCache.get(converterKey);
+    if (!convertAmount) {
+      convertAmount = createCurrencyConverter({
+        sourceCurrency: txCurrency,
+        targetCurrency: target,
+        anchorCurrency: anchor,
+        liveRate,
+        snapshotRate: createSnapshotRateResolver(tx, anchor),
+        mode: valuationMode,
+      });
+      converterCache.set(converterKey, convertAmount);
+    }
+    const rawPaid = tx.amountPaid !== undefined ? tx.amountPaid : tx.grandTotal;
 
-    bucket.revenue = roundCurrencyValue(bucket.revenue + converted.grandTotal);
-    bucket.collected = roundCurrencyValue(bucket.collected + converted.amountPaid);
-    bucket.debt = roundCurrencyValue(bucket.debt + converted.debtAmount);
+    bucket.revenue = roundCurrencyValue(bucket.revenue + convertAmount(tx.grandTotal));
+    bucket.collected = roundCurrencyValue(bucket.collected + convertAmount(rawPaid));
+    bucket.debt = roundCurrencyValue(bucket.debt + convertAmount(tx.debtAmount || 0));
     bucket.transactionCount += 1;
   }
 
