@@ -51,12 +51,26 @@ These are **form/resource metadata** recovered by IDR, not decompiled business l
 
 The analysis thread raised `EAccessViolation` before unit recovery completed. As a result IDR produced the full form set but **no decompiled class methods** — the `_Unit1.pas` and Lister output contain only RTL/import declarations. Adjacent knowledge bases (`kb2012`, `kb2014`) were downloaded for a retry, but no completed run with them has been confirmed yet.
 
+### Follow-up: focused Ghidra pass (2026-11-24)
+
+IDR's handler names were used as **explicit addresses** for a Ghidra `-noanalysis`
+decompilation pass (49 targets plus a 368-function numeric-call walk). That pass
+succeeded where whole-binary analysis had timed out: it recovered the rounding
+helper, the number-formatting path, the tax setup handlers, the total-edit handlers
+and the quantity/rebuild handlers. See `docs/qbpos/04-ghidra-functions.md`.
+
+The result is negative for the pending formulas: the recovered arithmetic is a
+generic `RoundTo`-style helper and display formatting. Price-entry rounding now has
+**two independent extraction methods** (IDR form metadata + Ghidra decompilation),
+but tax/receipt/available-quantity arithmetic still has none.
+
 Therefore:
 
-- Keep IDR as the **primary native-structure tool** for this binary.
+- Keep IDR as the **primary native-structure tool** for this binary and Ghidra as
+  the focused decompilation tool.
 - Keep the exact tax order/rounding, receipt total math and available-quantity formula marked **pending** in `docs/qbpos-behavior-spec.md`.
-- Use the recovered handler names (`btnAddTaxRateClick`, `edTaxPercentExit`, `RoundBtnClick`, `cbxQtyChange`, `edQtyKeyPress`) to focus the COM probe and any follow-up native pass.
-- Rules supported only by this form metadata must not be presented as confirmed arithmetic; they remain single-source evidence until paired with COM observation or another extraction method.
+- Use the recovered handler names (`btnAddTaxRateClick`, `edTaxPercentExit`, `RoundBtnClick`, `cbxQtyChange`, `edQtyKeyPress`) to focus the COM probe.
+- Rules supported only by form metadata must not be presented as confirmed arithmetic; they remain single-source evidence until paired with COM observation or another extraction method.
 
 ## Licensing / scope note
 

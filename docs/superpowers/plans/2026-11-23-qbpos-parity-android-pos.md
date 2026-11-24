@@ -217,11 +217,11 @@ Verify the file contains at least one tax calculation and one stock delta. Commi
 
 Run `analyzeHeadless.bat` on both binaries with a fresh project; export all function names and addresses to a searchable index file. Expected: analysis completes without GUI.
 
-- [ ] **Step 2: Select functions by keyword and verify with a second source**
+- [x] **Step 2: Select functions by keyword and verify with a second source** (done 2026-11-24: IDR handler names → 49 explicit Ghidra addresses; 368-function numeric walk; constants decoded byte-for-byte. Second-source corroboration exists only for price-entry UI rounding; tax/total/quantity formulas remain unconfirmed)
 
 From the index, select functions whose names or referenced strings match the prioritized keywords. For each, export pseudocode and pair it with the matching observation from Task 5 or Task 6.
 
-- [ ] **Step 3: Write the report and checkpoint**
+- [x] **Step 3: Write the report and checkpoint** (report written and committed 2026-11-24; exact arithmetic rules deliberately left pending)
 
 Write `docs/qbpos/04-ghidra-functions.md` applying the source-precedence rule in Global Constraints. Commit.
 

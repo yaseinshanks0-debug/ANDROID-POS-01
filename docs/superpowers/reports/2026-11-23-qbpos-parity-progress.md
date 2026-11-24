@@ -58,23 +58,35 @@ Required user action: approve `DataMigration` in the QBPOS UI, then run
 `C:\Users\yasein\AppData\Local\Temp\opencode\qbpos-scratch\loria\qbpos.db`.
 Original companies `loria` / `sgarh` were never modified.
 
-### Task 7 — native Ghidra analysis (rerunning)
-The first bounded `ExportQbposStrings.java` run on `qbpos.exe` was terminated at
-600 seconds (exit 143) during analysis; no output files were produced. A second
-run with a 3600-second limit was launched on 2026-11-24 but was cancelled by a
-harness server restart before completion. Two long-running attempts were lost
-to environment restarts, so native function confirmation remains blocked;
-do not claim it as verified. `QBPOSRepo.dll` / `QBPOSDDRepo.dll` remain confirmed
-native resource-only stubs.
+### Task 7 — native analysis (focused pass complete; formulas still pending)
+The first two whole-binary Ghidra attempts were lost (600 s timeout, then a
+harness restart). The working method was `-noanalysis` decompilation at explicit
+addresses recovered by IDR. Details are in `docs/qbpos/04-ghidra-functions.md`.
+
+- 49 targets, 4,855 lines (`qbpos.targets.txt`); 368-function breadth-first
+  numeric walk, 3,870 lines (`qbpos.explore.txt`); constants decoded from the
+  copied executable with `dump_va.py`.
+- Confirmed: price-entry rounding UI (`RoundBtnClick` → `ROUND_helper_C0EAA0`,
+  mode byte, allowed-cent list, `0.01` constant), a generic decimal `RoundTo`
+  core (`0x49DEB8`/`0x49DC54`, `10.0` and `0.5` constants, int64 truncation),
+  display formatting (`FloatFormat_49E768`), tax setup handlers that only copy
+  company settings into UI, percentage-entry clamping to `[0,100]`, total-field
+  focus/enablement and a narrow two-field display sum, and quantity/rebuild
+  handlers that only toggle UI state and captions.
+- Not confirmed: tax order/rounding, receipt total and line math, available
+  quantity, invoice numbering and stock atomicity. The `0.01` constant is
+  price-entry evidence only; the earlier `0x3CC3C000`/`0x1E5ED` bytes were
+  instruction immediates, not rounding constants. **No pending rule was promoted
+  and no Android calculation was changed.**
+- `QBPOSRepo.dll` / `QBPOSDDRepo.dll` remain confirmed native resource-only stubs.
 
 **IDR evaluation (2026-11-24):** because `qbpos.exe` is Delphi XE3, IDR was
-tested as the native tool instead of Ghidra. On a copied binary it recognised
+tested as the native structure tool. On a copied binary it recognised
 `Delphi-XE3`, exported 462 DFM forms and recovered handler names such as
 `btnAddTaxRateClick`, `edTaxPercentExit`, `RoundBtnClick` and `cbxQtyChange`.
-Full unit decompilation stopped with `EAccessViolation`, so the pending
-arithmetic rules remain unverified. Details and limitations:
-`docs/qbpos/06-idr-assessment.md`. No QBPOS installation or live company was
-modified.
+Full unit decompilation stopped with `EAccessViolation`, but the handler names
+made the focused Ghidra pass possible. Details: `docs/qbpos/06-idr-assessment.md`.
+No QBPOS installation or live company was modified.
 
 ### Task 13 — Android build (APK built)
 - `npm run apk:build` succeeded through `vite build` and `cap sync android`, then
@@ -94,8 +106,12 @@ modified.
 
 ## Next continuation steps
 
-1. Read the background Gradle log and confirm/record the APK result.
-2. Ask the user to approve `DataMigration`, then complete Task 6.
-3. Rerun the bounded Ghidra export with a longer timeout if deeper native
-   confirmation is still needed for the pending arithmetic rules.
-4. Hand the finished APK to the user with the manual verification checklist.
+1. Ask the user to open the QBPOS UI and approve the `DataMigration` application,
+   register a **distinct scratch company**, then rerun
+   `scripts/qbpos-com-probe.ps1` to complete Task 6. Native analysis cannot
+   substitute for this: it found no receipt/tax arithmetic.
+2. With COM observations, finalize the pending rules in
+   `docs/qbpos-behavior-spec.md` and only then change Android calculations.
+3. Hand the finished APK to the user with the manual verification checklist:
+   install → Arabic product entry → sale → report → backup restore.
+4. Update the verification report after the user's device findings; no push/PR.
