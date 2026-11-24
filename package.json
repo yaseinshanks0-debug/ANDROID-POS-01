@@ -20,7 +20,7 @@
     "db:migrate": "drizzle-kit migrate",
     "db:seed:phase1": "tsx src/db/seed-phase1.ts",
     "apk:sync": "npm run verify:rolldown && vite build && cap sync android",
-    "apk:build": "npm run verify:rolldown && vite build && cap sync android && cd android && ./gradlew assembleDebug",
+    "apk:build": "npm run verify:rolldown && vite build && cap sync android && node scripts/run-gradle.mjs assembleDebug",
     "server:bundle": "esbuild server.ts --bundle --platform=node --format=cjs --outfile=dist-server/server.cjs --external:vite --external:pg-native",
     "exe:stage-ui": "node -e \"const fs=require('node:fs');fs.rmSync('electron/www',{recursive:true,force:true});fs.cpSync('dist','electron/www',{recursive:true});\"",
     "win:prepare": "npm run verify:rolldown && npm run lint && npm test && npm run build && npm run server:bundle && npm run exe:stage-ui",

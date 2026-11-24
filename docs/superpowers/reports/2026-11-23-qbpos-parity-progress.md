@@ -54,26 +54,27 @@ Required user action: approve `DataMigration` in the QBPOS UI, then run
 `C:\Users\yasein\AppData\Local\Temp\opencode\qbpos-scratch\loria\qbpos.db`.
 Original companies `loria` / `sgarh` were never modified.
 
-### Task 7 — native Ghidra analysis (timed out)
-The bounded `ExportQbposStrings.java` run on `qbpos.exe` was launched with a
-600-second limit and terminated with exit 143 while analysis was still running;
-no `qbpos.exe` output files had been produced. `QBPOSRepo.dll` /
-`QBPOSDDRepo.dll` remain confirmed native resource-only stubs.
+### Task 7 — native Ghidra analysis (rerunning)
+The first bounded `ExportQbposStrings.java` run on `qbpos.exe` was terminated at
+600 seconds (exit 143) during analysis; no output files were produced. A second
+run with a 3600-second limit was launched on 2026-11-24 and is still in progress.
+`QBPOSRepo.dll` / `QBPOSDDRepo.dll` remain confirmed native resource-only stubs.
 
-### Task 13 — Android build (in progress when stopped)
+### Task 13 — Android build (APK built)
 - `npm run apk:build` succeeded through `vite build` and `cap sync android`, then
   failed at `cd android && ./gradlew assembleDebug` because `./gradlew` is not
-  executable from the Windows shell. Pre-existing script issue, not caused by
-  the parity changes.
-- Manual `gradlew.bat assembleDebug` with the default `JAVA_HOME` (JDK 17)
-  failed: `invalid source release: 21`.
-- A retry with `JAVA_HOME=C:\Users\yasein\re-tools\jdk-25.0.5.1+2` and
-  `--no-daemon` was running in the background when the user asked to stop.
-  Its result is **not** claimed here; check
-  `.superpowers/sdd/2026-11-23-qbpos-parity-android-pos/task-13-gradle-jdk25.log`
-  on the next continuation.
+  executable from the Windows shell. Fixed on 2026-11-24 with a cross-platform
+  helper: `scripts/run-gradle.mjs` (RED→GREEN test
+  `src/lib/__tests__/android-build-script.test.ts`), and `apk:build` now calls
+  `node scripts/run-gradle.mjs assembleDebug`.
+- Default `JAVA_HOME` (JDK 17) fails with `invalid source release: 21`; the
+  successful build used `JAVA_HOME=C:\Users\yasein\re-tools\jdk-25.0.5.1+2`.
+  JDK 21+ is a build prerequisite.
+- `gradlew.bat assembleDebug --no-daemon` with JDK 25: **BUILD SUCCESSFUL in
+  6m 28s**. APK: `android/app/build/outputs/apk/debug/app-debug.apk`
+  (38,110,690 bytes, built 2026-11-24).
 - Manual device verification (install APK → Arabic product → sale → report →
-  backup restore) was not performed; the device still has the old APK.
+  backup restore) has not been performed; the device still has the old APK.
 
 ## Next continuation steps
 
