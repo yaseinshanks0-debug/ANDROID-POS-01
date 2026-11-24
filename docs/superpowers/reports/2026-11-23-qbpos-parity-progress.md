@@ -22,8 +22,12 @@ Committed in this final save: `docs/superpowers/plans/2026-11-23-qbpos-parity-an
 
 ## Verification evidence (latest)
 
-- `npm run lint` → exit 0, no TypeScript errors.
-- `npm test` → **263 pass / 0 fail**, 10 suites (Task 12 final clean run).
+- `npm run lint` → exit 0, no TypeScript errors (latest run 2026-11-24).
+- `npm test` → **265 pass / 0 fail**, 10 suites (clean re-run 2026-11-24,
+  after the two new build-script tests were added). An earlier run the same day
+  failed only Benchmarks 3/5 under CPU contention from Ghidra (245ms vs 150ms,
+  354ms vs 250ms); no threshold or assertion was changed, and lowering the
+  Ghidra process priority produced a clean pass.
 - Targeted Arabic + report + WebView input guards → 11 pass / 0 fail.
 - `captureInput` remains false in `capacitor.config.ts` and
   `android/app/src/main/assets/capacitor.config.json`.
@@ -57,8 +61,11 @@ Original companies `loria` / `sgarh` were never modified.
 ### Task 7 — native Ghidra analysis (rerunning)
 The first bounded `ExportQbposStrings.java` run on `qbpos.exe` was terminated at
 600 seconds (exit 143) during analysis; no output files were produced. A second
-run with a 3600-second limit was launched on 2026-11-24 and is still in progress.
-`QBPOSRepo.dll` / `QBPOSDDRepo.dll` remain confirmed native resource-only stubs.
+run with a 3600-second limit was launched on 2026-11-24 but was cancelled by a
+harness server restart before completion. Two long-running attempts were lost
+to environment restarts, so native function confirmation remains blocked;
+do not claim it as verified. `QBPOSRepo.dll` / `QBPOSDDRepo.dll` remain confirmed
+native resource-only stubs.
 
 ### Task 13 — Android build (APK built)
 - `npm run apk:build` succeeded through `vite build` and `cap sync android`, then

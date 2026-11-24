@@ -342,21 +342,13 @@ Coverage verified: every rule cites a concrete method; rules needing exact arith
 - Consumes: all prior tasks.
 - Produces: a verification report with exact command outputs and a manual-test checklist.
 
-- [ ] **Step 1: Run the full suite and lint**
+- [x] **Step 1: Run the full suite and lint** (done 2026-11-24: `npm run lint` exit 0; `npm test` **265 pass / 0 fail** on a clean re-run after lowering Ghidra's CPU priority. The first run failed only Benchmarks 3/5 under CPU contention; thresholds untouched. Logs in the SDD workspace.)
 
-Run the Global Constraints test command (expect 186/186 PASS) and `npm run lint` (expect no errors). Save both outputs to the report.
+- [x] **Step 2: Build the APK** (done 2026-11-24: `assembleDebug` BUILD SUCCESSFUL with JDK 25; APK `android/app/build/outputs/apk/debug/app-debug.apk`, 38,110,690 bytes. `apk:build` fixed for Windows via `scripts/run-gradle.mjs`.)
 
-- [ ] **Step 2: Build the APK**
+- [ ] **Step 3: Manual device verification with the user** (pending — hand off: "ثبّت APK وجرّب: إدخال منتج بالعربية، بيع، تقرير، واستعادة نسخة احتياطية — وأخبرني بأي خطأ.")
 
-Run `npm run apk:build`. Expected: `assembleDebug` succeeds and an APK exists under `android/app/build/outputs/apk/debug/`.
-
-- [ ] **Step 3: Manual device verification with the user**
-
-Hand off: "ثبّت APK وجرّب: إدخال منتج بالعربية، بيع، تقرير، واستعادة نسخة احتياطية — وأخبرني بأي خطأ." Record the user's findings in the report.
-
-- [ ] **Step 4: Checkpoint**
-
-Commit the verification report.
+- [ ] **Step 4: Checkpoint** (partial: progress report committed at `44522b4`; final report update after the user's device findings.)
 
 ---
 
