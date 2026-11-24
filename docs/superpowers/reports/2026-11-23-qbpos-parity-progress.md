@@ -67,6 +67,15 @@ to environment restarts, so native function confirmation remains blocked;
 do not claim it as verified. `QBPOSRepo.dll` / `QBPOSDDRepo.dll` remain confirmed
 native resource-only stubs.
 
+**IDR evaluation (2026-11-24):** because `qbpos.exe` is Delphi XE3, IDR was
+tested as the native tool instead of Ghidra. On a copied binary it recognised
+`Delphi-XE3`, exported 462 DFM forms and recovered handler names such as
+`btnAddTaxRateClick`, `edTaxPercentExit`, `RoundBtnClick` and `cbxQtyChange`.
+Full unit decompilation stopped with `EAccessViolation`, so the pending
+arithmetic rules remain unverified. Details and limitations:
+`docs/qbpos/06-idr-assessment.md`. No QBPOS installation or live company was
+modified.
+
 ### Task 13 — Android build (APK built)
 - `npm run apk:build` succeeded through `vite build` and `cap sync android`, then
   failed at `cd android && ./gradlew assembleDebug` because `./gradlew` is not

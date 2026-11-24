@@ -21,3 +21,7 @@ Intermediate artifacts (outside repository):
 - `C:\Users\yasein\AppData\Local\Temp\opencode\ghidra-exe-log.txt`
 
 Pending: select candidate functions, extract pseudocode excerpts, and pair each inferred rule with a second source (report display dictionary or COM observation) before applying it to Android. Rules without a second source remain marked **pending** in `docs/qbpos-behavior-spec.md`.
+
+## Native-tool update: IDR
+
+`qbpos.exe` is a Delphi XE3 binary, so **IDR** is a better fit than Ghidra for native structure work. It recovered 462 forms/DFMs and handler names but raised `EAccessViolation` before decompiling class methods. See `docs/qbpos/06-idr-assessment.md` for setup, artifacts, evidence and limitations. Ghidra remains a fallback only; the pending arithmetic rules are still unverified.
