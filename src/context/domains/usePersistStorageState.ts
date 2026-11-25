@@ -3,8 +3,12 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { WorkspaceMode } from '../../lib/types';
+import {
+  publishPersistResult,
+  subscribePersistRetry,
+} from '../../lib/persist-events';
 import {
   persistCompanyScopedSlice,
   persistStorageValue,
@@ -33,8 +37,12 @@ export function usePersistCompanyScopedSlice<T>({
   mirrorGlobalProdKey = true,
   onAfterPersist,
 }: UsePersistCompanyScopedSliceOptions<T>): void {
+  const [retryToken, setRetryToken] = useState(0);
+
+  useEffect(() => subscribePersistRetry(() => setRetryToken((token) => token + 1)), []);
+
   useEffect(() => {
-    persistCompanyScopedSlice({
+    const result = persistCompanyScopedSlice({
       value,
       workspaceMode,
       currentCompanyId,
@@ -42,10 +50,19 @@ export function usePersistCompanyScopedSlice<T>({
       practiceKey,
       mirrorGlobalProdKey,
     });
+    publishPersistResult(result);
     if (onAfterPersist) {
       onAfterPersist(value);
     }
-  }, [value, workspaceMode, currentCompanyId, prodBaseKey, practiceKey, mirrorGlobalProdKey]);
+  }, [
+    value,
+    workspaceMode,
+    currentCompanyId,
+    prodBaseKey,
+    practiceKey,
+    mirrorGlobalProdKey,
+    retryToken,
+  ]);
 }
 
 export interface UsePersistStorageValueOptions<T> {
