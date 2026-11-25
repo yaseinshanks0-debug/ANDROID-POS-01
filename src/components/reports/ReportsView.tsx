@@ -65,6 +65,7 @@ export const ReportsView: React.FC = () => {
     updateExchangeRate,
     unmetDemandRequests,
     openUnmetDemandModal,
+    customers,
   } = usePOS();
   const t = getTranslation(settings.language);
   const isAr = settings.language === 'ar';
@@ -391,6 +392,15 @@ export const ReportsView: React.FC = () => {
             {t.exportInventoryCsv}
           </TactileButton>
         </div>
+      </div>
+
+      <div
+        data-testid="reports-live-record-counts"
+        className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 px-3 py-2 text-[11px] text-emerald-200"
+      >
+        {isAr
+          ? `بيانات مباشرة من الشركة الحالية: ${transactions.length} فاتورة، ${products.length} منتج، ${customers.length} عميل، ${stockMovements.length} حركة مخزون.`
+          : `Live company data in use: ${transactions.length} transactions, ${products.length} products, ${customers.length} customers, ${stockMovements.length} stock movements.`}
       </div>
 
       {/* Unavailable Products Knowledge Base & Decision Support Report (قاعدة المنتجات غير المتوفرة وتوصيات اتخاذ القرار) */}

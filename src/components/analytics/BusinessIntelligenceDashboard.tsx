@@ -52,10 +52,8 @@ import {
   SmartInsightCategory,
   SUPPORTED_SMART_INSIGHT_CATEGORIES,
 } from '../../analytics/analytics.types';
-import {
-  buildAnalyticsSnapshotFromState,
-  DEFAULT_ANALYTICS_BRANCHES,
-} from '../../analytics/analytics.snapshot';
+import { buildAnalyticsSnapshotFromState } from '../../analytics/analytics.snapshot';
+import { buildAnalyticsBranchOptions } from '../../lib/analytics-branch-options';
 import { computeFullAnalyticsOverview } from '../../analytics/analytics.service';
 import { AppCard } from '../ui/AppCard';
 import {
@@ -105,9 +103,11 @@ export function BusinessIntelligenceDashboard() {
     fulfillUnmetDemandFromSale,
     cancelUnmetDemandRequest,
     setActiveTab: setPosActiveTab,
+    branches,
   } = usePOS();
 
   const isAr = settings.language === 'ar';
+  const branchOptions = useMemo(() => buildAnalyticsBranchOptions(branches), [branches]);
   const isDark = settings.theme === 'dark';
 
   const [activeLinkRequestId, setActiveLinkRequestId] = useState<string | null>(null);
@@ -363,7 +363,13 @@ export function BusinessIntelligenceDashboard() {
       users: effectiveUsers,
       exchangeRates: settings.exchangeRates,
       exchangeRateHistory,
-      branches: DEFAULT_ANALYTICS_BRANCHES,
+      branches: branchOptions.map((branch) => ({
+        id: branch.id,
+        name: branch.name,
+        nameAr: branch.nameAr,
+        code: branch.id,
+        terminalNames: [],
+      })),
       unmetDemandRequests,
     });
     return computeFullAnalyticsOverview(snapshot, filters, {
@@ -383,6 +389,7 @@ export function BusinessIntelligenceDashboard() {
     unmetDemandRequests,
     filters,
     currentUser,
+    branchOptions,
   ]);
 
   const {
@@ -852,7 +859,7 @@ export function BusinessIntelligenceDashboard() {
               className={`w-full ${selectClass}`}
             >
               <option value="all">{isAr ? 'كل الفروع' : 'All Branches'}</option>
-              {DEFAULT_ANALYTICS_BRANCHES.map((b) => (
+              {branchOptions.map((b) => (
                 <option key={b.id} value={b.id}>
                   {isAr ? b.nameAr : b.name}
                 </option>

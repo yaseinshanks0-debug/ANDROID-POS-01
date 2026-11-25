@@ -37,6 +37,7 @@ import {
   repriceTransactionToNewRate,
   validateCheckout,
 } from '../../lib/pos-calculations';
+import { applyActiveBranchScope } from '../../lib/transaction-branch-scope';
 import {
   buildProductAuditTrail,
   calculateStockAdjustment,
@@ -364,7 +365,7 @@ export function useCatalogAndCartDomain({
         SDG: 1,
       };
 
-      const newTransaction: Transaction = {
+      const newTransaction: Transaction = applyActiveBranchScope({
         id: transactionId,
         idempotencyKey,
         timestamp: nowIso,
@@ -446,7 +447,7 @@ export function useCatalogAndCartDomain({
         })`,
         status: 'completed',
         syncStatus: 'synced',
-      };
+      }, activeBranchId);
 
       // Atomically commit product stock deduction, stock movements, customer balance, and transaction record in a single reducer action
       commitCheckoutAtomic({
