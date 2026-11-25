@@ -13,6 +13,10 @@ import { HoldToConfirm } from '../ui/HoldToConfirm';
 import { SupportedCurrency, Currency } from '../../lib/types';
 import { normalizeNumberInput, parseNormalizedNumber } from '../../lib/number-utils';
 import {
+  buildPersistStatusMessage,
+  PERSIST_OUTCOMES,
+} from '../../lib/persist-result';
+import {
   Settings,
   Globe,
   Sun,
@@ -66,9 +70,18 @@ export const SettingsView: React.FC = () => {
     customers,
     stockMovements,
     applyIncomingLanSyncState,
+    persistStatus,
+    retryLocalPersistence,
   } = usePOS();
   const t = getTranslation(settings.language);
   const isAr = settings.language === 'ar';
+
+  const persistMessage = buildPersistStatusMessage(persistStatus, isAr);
+  const needsPersistRetry = Object.values(persistStatus.lastResultByKey).some(
+    (result) =>
+      result.outcome === PERSIST_OUTCOMES.FAILED ||
+      result.outcome === PERSIST_OUTCOMES.PARTIAL
+  );
 
   const [availableCurrencies, setAvailableCurrencies] = useState<string[]>(() =>
     contextCurrencies && contextCurrencies.length > 0
@@ -294,6 +307,31 @@ export const SettingsView: React.FC = () => {
 
       {/* Enterprise Backup, Restore, Company Migration & Intelligent Data Merge Center */}
       <BackupRestoreCenterSection />
+
+      {/* Local save health — visible evidence instead of silently swallowed quota errors */}
+      <AppCard>
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h3 className="text-sm font-bold text-white">
+              {isAr ? 'حالة الحفظ المحلي' : 'Local save status'}
+            </h3>
+            <p className={`text-xs mt-1 ${needsPersistRetry ? 'text-rose-300' : 'text-neutral-400'}`}>
+              {persistMessage ||
+                (isAr ? 'لا توجد حالة حفظ بعد.' : 'No local save recorded yet.')}
+            </p>
+          </div>
+          {needsPersistRetry && (
+            <TactileButton
+              variant="amber"
+              size="sm"
+              onClick={retryLocalPersistence}
+              leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
+            >
+              {isAr ? 'إعادة المحاولة' : 'Retry'}
+            </TactileButton>
+          )}
+        </div>
+      </AppCard>
 
       {/* Language & Appearance */}
       <AppCard>

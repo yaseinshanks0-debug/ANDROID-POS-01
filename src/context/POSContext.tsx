@@ -44,6 +44,13 @@ import {
   InvitationPreviewResult,
 } from '../lib/types';
 import {
+  INITIAL_PERSIST_STATUS,
+  PERSIST_STATUS_ACTIONS,
+  reducePersistStatus,
+  type PersistStatusState,
+} from '../lib/persist-result';
+import { requestPersistRetry, subscribePersistResult } from '../lib/persist-events';
+import {
   CapabilityCode,
   deriveCapabilitiesFromUser,
 } from '../lib/rbac-capabilities';
@@ -176,6 +183,9 @@ export interface POSContextType {
   globalDiscountAmount: number;
   setGlobalDiscountAmount: (amount: number) => void;
   cartTotals: CartTotalsResult;
+
+  persistStatus: PersistStatusState;
+  retryLocalPersistence: () => void;
 
   // Phase 11: Workspace Mode, Company Isolation, Onboarding & Branch Management
   workspaceMode: WorkspaceMode;
@@ -504,6 +514,21 @@ const POSContext = createContext<POSContextType | null>(null);
 export const POSProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   // Run clean production migration strictly once on initial mount (never on re-renders)
   useState(() => ensureCleanProductionMigration());
+
+  const [persistStatus, dispatchPersistStatus] = useReducer(
+    reducePersistStatus,
+    INITIAL_PERSIST_STATUS
+  );
+
+  useEffect(
+    () =>
+      subscribePersistResult((result) =>
+        dispatchPersistStatus({ type: PERSIST_STATUS_ACTIONS.RESULT, result })
+      ),
+    []
+  );
+
+  const retryLocalPersistence = useCallback(() => requestPersistRetry(), []);
 
   const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>(() => {
     try {
@@ -1708,6 +1733,8 @@ export const POSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       globalDiscountAmount,
       setGlobalDiscountAmount,
       cartTotals,
+      persistStatus,
+      retryLocalPersistence,
       workspaceMode,
       currentCompany,
       companies,
@@ -1851,6 +1878,8 @@ export const POSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       globalDiscountAmount,
       setGlobalDiscountAmount,
       cartTotals,
+      persistStatus,
+      retryLocalPersistence,
       workspaceMode,
       currentCompany,
       companies,

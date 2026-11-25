@@ -76,3 +76,88 @@ export function buildPersistResult(params: BuildPersistResultParams): PersistRes
     at: params.at,
   };
 }
+
+export const PERSIST_STATUS_ACTIONS = {
+  RESULT: 'result',
+  RETRY: 'retry',
+} as const;
+
+export interface PersistStatusActionResult {
+  type: typeof PERSIST_STATUS_ACTIONS.RESULT;
+  result: PersistResult;
+}
+
+export interface PersistStatusActionRetry {
+  type: typeof PERSIST_STATUS_ACTIONS.RETRY;
+}
+
+export type PersistStatusAction = PersistStatusActionResult | PersistStatusActionRetry;
+
+export interface PersistStatusState {
+  lastResultByKey: Readonly<Record<string, PersistResult>>;
+  retryToken: number;
+}
+
+export const INITIAL_PERSIST_STATUS: PersistStatusState = {
+  lastResultByKey: {},
+  retryToken: 0,
+};
+
+export function reducePersistStatus(
+  state: PersistStatusState,
+  action: PersistStatusAction
+): PersistStatusState {
+  if (action.type === PERSIST_STATUS_ACTIONS.RETRY) {
+    return {
+      lastResultByKey: state.lastResultByKey,
+      retryToken: state.retryToken + 1,
+    };
+  }
+  return {
+    lastResultByKey: {
+      ...state.lastResultByKey,
+      [action.result.key]: action.result,
+    },
+    retryToken: state.retryToken,
+  };
+}
+
+export function buildPersistStatusMessage(
+  state: PersistStatusState,
+  isAr: boolean
+): string | null {
+  const results = Object.values(state.lastResultByKey);
+  const failed = results.find((result) => result.outcome === PERSIST_OUTCOMES.FAILED);
+  if (failed) {
+    const reason =
+      failed.errorKind === PERSIST_ERROR_KINDS.QUOTA
+        ? isAr
+          ? 'السعة غير كافية.'
+          : 'Storage quota is full.'
+        : isAr
+        ? 'خطأ غير متوقع.'
+        : 'Unexpected error.';
+    return isAr
+      ? `تعذّر حفظ البيانات محلياً (${failed.key}). ${reason}`
+      : `Local save failed (${failed.key}). ${reason}`;
+  }
+
+  const partial = results.find((result) => result.outcome === PERSIST_OUTCOMES.PARTIAL);
+  if (partial) {
+    const mirrorKey = partial.mirrorKey || partial.key;
+    return isAr
+      ? `تم حفظ بيانات الشركة، لكن تعذّر تحديث النسخة العامة (${mirrorKey}).`
+      : `Company data was saved, but the global mirror could not be updated (${mirrorKey}).`;
+  }
+
+  const successful = results.filter((result) => result.outcome === PERSIST_OUTCOMES.OK);
+  if (successful.length === 0) {
+    return null;
+  }
+  const latest = successful.reduce((current, candidate) =>
+    candidate.at >= current.at ? candidate : current
+  );
+  return isAr
+    ? `آخر حفظ ناجح: ${latest.bytes} بايت.`
+    : `Last successful save: ${latest.bytes} bytes.`;
+}
