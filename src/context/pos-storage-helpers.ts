@@ -702,12 +702,57 @@ export function persistStorageValue<T>(
   key: string,
   value: T,
   options?: { rawString?: boolean; enabled?: boolean }
-): void {
-  if (options?.enabled === false) return;
+): PersistResult {
+  const at = new Date().toISOString();
+
+  if (options?.enabled === false) {
+    return buildPersistResult({
+      ok: true,
+      outcome: PERSIST_OUTCOMES.SKIPPED,
+      key,
+      bytes: 0,
+      errorKind: PERSIST_ERROR_KINDS.NONE,
+      at,
+    });
+  }
+
+  let serialized: string;
   try {
-    const serialized = options?.rawString ? String(value) : JSON.stringify(value);
+    serialized = options?.rawString ? String(value) : JSON.stringify(value) ?? '';
+  } catch (error) {
+    return buildPersistResult({
+      ok: false,
+      outcome: PERSIST_OUTCOMES.FAILED,
+      key,
+      bytes: 0,
+      errorKind: classifyPersistError(error),
+      errorMessage: describePersistError(error),
+      at,
+    });
+  }
+
+  try {
     localStorage.setItem(key, serialized);
-  } catch {}
+  } catch (error) {
+    return buildPersistResult({
+      ok: false,
+      outcome: PERSIST_OUTCOMES.FAILED,
+      key,
+      bytes: estimateSerializedBytes(serialized),
+      errorKind: classifyPersistError(error),
+      errorMessage: describePersistError(error),
+      at,
+    });
+  }
+
+  return buildPersistResult({
+    ok: true,
+    outcome: PERSIST_OUTCOMES.OK,
+    key,
+    bytes: estimateSerializedBytes(serialized),
+    errorKind: PERSIST_ERROR_KINDS.NONE,
+    at,
+  });
 }
 
 export interface CrossTabStorageSyncHandlers {

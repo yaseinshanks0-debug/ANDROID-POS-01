@@ -82,11 +82,17 @@ export function usePersistStorageValue<T>(
   const rawString = options?.rawString;
   const enabled = options?.enabled;
   const onAfterPersist = options?.onAfterPersist;
+  const [retryToken, setRetryToken] = useState(0);
+
+  useEffect(() => subscribePersistRetry(() => setRetryToken((token) => token + 1)), []);
 
   useEffect(() => {
-    persistStorageValue(key, value, { rawString, enabled });
+    const result = persistStorageValue(key, value, { rawString, enabled });
+    if (enabled !== false) {
+      publishPersistResult(result);
+    }
     if (enabled !== false && onAfterPersist) {
       onAfterPersist(value);
     }
-  }, [key, value, rawString, enabled]);
+  }, [key, value, rawString, enabled, retryToken]);
 }
