@@ -104,6 +104,32 @@ No QBPOS installation or live company was modified.
 - Manual device verification (install APK → Arabic product → sale → report →
   backup restore) has not been performed; the device still has the old APK.
 
+## Derived arithmetic completion (2026-11-25)
+
+- User approved the design doc after an independent review, then delegated the
+  two open scope questions with «افعل ما يكون أفضل للتطبيق»: library-only, and a
+  single company tax rate. Plan:
+  `docs/superpowers/plans/2026-11-25-qbpos-derived-arithmetic.md`.
+- New pure module `src/lib/qbpos-derived-arithmetic.ts` implements
+  `computeReceiptTotalsDerived`, `computeLineItemDerived`,
+  `computeAvailableQuantityDerived`, `nextInvoiceNumberDerived`, plus
+  `roundHalfUpDerived`, `fromCartItem` and config defaults. It is NOT wired into
+  checkout/receipt/UI; live Android arithmetic is unchanged.
+- `qbposParity` is an OPTIONAL company setting (default values exported), so
+  existing `AppSettings` fixtures and all existing tests compile unchanged.
+- `R-TAX-4`, `R-SALE-2/3/5` and `R-ITEM-3` are labelled `[DERIVED]` and remain
+  `pending`; R-TAX-2/3 multi-rate model is a documented known limitation.
+- Verification after the independent final review: `npm run lint` exit 0;
+  `npx tsx --test src/lib/__tests__/qbpos-derived-arithmetic.test.ts` **15/15**;
+  `npm test` **280 pass / 0 fail** (265 existing + 15 new), 10 suites.
+  The reviewer found two latent arithmetic defects (global discount missing
+  from the tax base, and `taxableSales=0` for tax-inclusive receipts); both were
+  fixed via RED→GREEN and are recorded in the SDD ledger. APK rebuild and commit
+  are the remaining steps.
+- Screenshot mapping added at `docs/qbpos/05-ui-screenshot-map.md`; UI OCR shows
+  `SDKrest.exe` as a previously authorized SDK app, a possible future route to
+  live COM observations (never against `loria`/`sgarh`).
+
 ## Next continuation steps
 
 1. Ask the user to open the QBPOS UI and approve the `DataMigration` application,

@@ -17,7 +17,7 @@ Legend: `[DD]` = data dictionary (QBPOSRepo.dll), `[INTEROP]` = decompiled Intui
 
 **R-ITEM-2 — Cost & price.** Cost (`fldCost`), Regular Price (`fldQBPrc1`), up to 4 additional price levels (`fldQBPrc2..5`), MSRP (`fldMSRP`), per-level discount % (`fldQBDisc2..6`). Margin % (`fldMgnPrc`) and Markup % (`fldMupPrc`) are derived. Active Price (`fldActivePrice`) is the price currently in effect. `[DD]`
 
-**R-ITEM-3 — Stock quantities.** On-hand, company-total, on-order, held, pending, available, customer-order, back-order are separate quantities; per-store on-hand and reorder point for up to 20 stores. Available = on-hand − held − pending (exact formula `[GHIDRA]`/`[COM]` pending). `[DD]`
+**R-ITEM-3 — Stock quantities.** On-hand, company-total, on-order, held, pending, available, customer-order, back-order are separate quantities; per-store on-hand and reorder point for up to 20 stores. Available = on-hand − held − pending (exact formula `[GHIDRA]`/`[COM]` pending). Derived implementation exists in `src/lib/qbpos-derived-arithmetic.ts` as `computeAvailableQuantityDerived` (`[DERIVED]`, `pending`). `[DD]`
 
 **R-ITEM-4 — Item flags.** Unorderable, Serial# tracking, Eligible for Commission, Eligible for Rewards, Print Tags, Picture Assigned, Mobile. `[DD]`
 
@@ -37,19 +37,19 @@ Legend: `[DD]` = data dictionary (QBPOSRepo.dll), `[INTEROP]` = decompiled Intui
 
 **R-TAX-3 — Tax codes.** Only **active** codes from `TaxCodeList` are loaded; a code's display name falls back to its `Code` attribute when `Name` is empty. Default location = first entry with `Active && IsDefault`. Item tax code selects the rate. Receipt stores TaxableSales; receipt items store TaxStr/TaxPStr and component/agency breakdown. `[INTEROP LoadTaxes]` `[DD ReceiptTax]`
 
-**R-TAX-4 — Tax computation & rounding.** Exact order of operations (discount before tax? tax per line vs per receipt? rounding mode/half-up vs banker's, 2-decimal) is **pending `[GHIDRA]`/`[COM]`**. Must be verified before implementing; do not guess. `[GHIDRA pending]` `[COM pending]`
+**R-TAX-4 — Tax computation & rounding.** Exact order of operations (discount before tax? tax per line vs per receipt? rounding mode/half-up vs banker's, 2-decimal) remains **pending `[GHIDRA]`/`[COM]`**. A clearly-labelled `[DERIVED]` implementation now exists in `src/lib/qbpos-derived-arithmetic.ts` with company-configurable `discountBeforeTax`, `roundingMode`, `decimals`, `shippingTaxable` and a single company tax rate; it is NOT verified QBPOS behavior and does not close the pending status. `[GHIDRA pending]` `[COM pending]`
 
 ## D. Sale / Receipt
 
 **R-SALE-1 — Document types.** SalesReceipt, ReturnReceipt, Deposit, Refund, SalesOrder, Layaway, WorkOrder, WebOrder, WebReceipt, WebReturn; held variants. Canonical machine names (from `DocTypeHelper.GetDocTypeName`, case-insensitive on parse): Receipt→"Sale", ReturnReceipt→"Return", Voucher→"Receive Items", ReturnVoucher→"Return to Vendor", QtyMemo→"Adjustment", CostMemo→"Cost Adjustment", SlipIn→"Transfer In", SlipOut→"Transfer Out", Creation→"Item Added", SO→"Sales Order", WO→"Work Order", PO→"Purchase Order", plus Held* variants. Android must store a stable type key and render an Arabic label; never parse localized display text. `[INTEROP DocTypeHelper]`
 
-**R-SALE-2 — Receipt totals.** Subtotal, Discount (+Disc%), Shipping, Total, TaxableSales, TotalSavings($/%), MSRP savings($/%). Total = Subtotal − Discount + Shipping + Tax (exact formula/rounding `[GHIDRA]`/`[COM]` pending). `[DD Receipt]`
+**R-SALE-2 — Receipt totals.** Subtotal, Discount (+Disc%), Shipping, Total, TaxableSales, TotalSavings($/%), MSRP savings($/%). Total = Subtotal − Discount + Shipping + Tax (exact formula/rounding `[GHIDRA]`/`[COM]` pending). `[DERIVED]` implementation: `computeReceiptTotalsDerived`. `[DD Receipt]`
 
-**R-SALE-3 — Receipt item math.** Qty, Price, OriginalPrice, ExtPrice, ExtCost, ExtDiscount, ExtTax, ExtOriginalPrice, UnitDiscount, user Disc%, "Real Disc %", PriceLevel, Commission(%/$), KIT flag, Returned flag. ExtPrice = Qty × Price (rounding pending). `[DD ReceiptItem]`
+**R-SALE-3 — Receipt item math.** Qty, Price, OriginalPrice, ExtPrice, ExtCost, ExtDiscount, ExtTax, ExtOriginalPrice, UnitDiscount, user Disc%, "Real Disc %", PriceLevel, Commission(%/$), KIT flag, Returned flag. ExtPrice = Qty × Price (rounding pending). `[DERIVED]` implementation: `computeLineItemDerived`, including `extCost`, `extOriginalPrice`, `extTax` and commission passthrough. `[DD ReceiptItem]`
 
 **R-SALE-4 — Tenders.** Cash, Check, Credit, Debit, Gift, GiftCard, Account, Deposit. Receipt records per-tender amounts; TenderTip separate. Change due = amount tendered − total. `[INTEROP TenderInfoType]` `[DD Receipt]`
 
-**R-SALE-5 — Invoice numbering.** Receipt # (`fldInvcNum`, int) sequential per company; Doc # (`fldDocNo`, str 32) is the display string. Exact increment/hold/void behavior `[COM]` pending. `[DD]`
+**R-SALE-5 — Invoice numbering.** Receipt # (`fldInvcNum`, int) sequential per company; Doc # (`fldDocNo`, str 32) is the display string. Exact increment/hold/void behavior `[COM]` pending. `[DERIVED]` helper: `nextInvoiceNumberDerived` (max + 1, per-company filtering by caller); hold/void behavior unknown. `[DD]`
 
 **R-SALE-6 — Stock movement on sale.** A completed sale decrements on-hand; a return increments; held receipts reserve held qty. InventoryUpdated flag on receipt. Exact transaction/atomicity `[GHIDRA]`/`[COM]` pending. `[DD fldInventoryUpdated]`
 
@@ -86,4 +86,4 @@ Legend: `[DD]` = data dictionary (QBPOSRepo.dll), `[INTEROP]` = decompiled Intui
 - R-TAX-4, R-SALE-2/3 rounding & order of operations → Ghidra `qbpos.exe` + COM scratch-company sale.
 - R-ITEM-3 available-qty formula, R-SALE-5 numbering, R-SALE-6 atomicity → COM observation.
 
-These must be confirmed before the corresponding Android calculation functions are finalized (Task 10). Until then, Android keeps its current arithmetic but the schema/fields are aligned so the verified rules can drop in.
+These must be confirmed before the corresponding Android calculations can be called verified. On 2026-11-25 the user approved writing clearly-labelled derived implementations: `src/lib/qbpos-derived-arithmetic.ts` now provides pure, tested helpers driven by `AppSettings.qbposParity` (company settings, never hardcoded), but they are NOT wired into the live checkout/receipt path and the rules above remain `pending`. The live Android arithmetic is unchanged; a future live observation upgrades the configuration and tests, not the code structure. Known limitation: the derived tax model uses one company rate — per-store tax locations, per-item tax codes and agency/component breakdowns (R-TAX-2/3) are not implemented. See `docs/superpowers/specs/2026-11-24-qbpos-derived-arithmetic-design.md` and `docs/superpowers/plans/2026-11-25-qbpos-derived-arithmetic.md`.

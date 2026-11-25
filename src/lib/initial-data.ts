@@ -16,6 +16,7 @@ import {
   RolePermissions,
   ExpenseRecord,
 } from './types';
+import { DEFAULT_QBPOS_PARITY_CONFIG } from './qbpos-derived-arithmetic';
 
 export const DEFAULT_ROLE_PERMISSIONS: Record<UserRole, RolePermissions> = {
   admin: {
@@ -181,6 +182,7 @@ export const INITIAL_SETTINGS: AppSettings = {
   sdgPriceAdjustmentPolicy: 'increase_only',
   taxRatePercent: 8.5,
   isTaxInclusive: false,
+  qbposParity: DEFAULT_QBPOS_PARITY_CONFIG,
   soundEnabled: true,
   hapticsEnabled: true,
   theme: 'dark',

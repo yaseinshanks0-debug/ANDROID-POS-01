@@ -614,7 +614,43 @@ export const SDG_PRICE_ADJUSTMENT_POLICIES = {
 export type SdgPriceAdjustmentPolicy =
   (typeof SDG_PRICE_ADJUSTMENT_POLICIES)[keyof typeof SDG_PRICE_ADJUSTMENT_POLICIES];
 
+export const QBPOS_PARITY_SOURCES = {
+  DERIVED: 'derived',
+  VERIFIED: 'verified',
+} as const;
+export type QbposParitySource = (typeof QBPOS_PARITY_SOURCES)[keyof typeof QBPOS_PARITY_SOURCES];
+
+export const QBPOS_ROUNDING_MODES = {
+  HALF_UP: 'half-up',
+  RECEIPT_LEVEL: 'receipt-level',
+} as const;
+export type QbposRoundingMode = (typeof QBPOS_ROUNDING_MODES)[keyof typeof QBPOS_ROUNDING_MODES];
+
+export const QBPOS_AVAILABLE_QTY_FORMULAS = {
+  ON_HAND_HELD_PENDING: 'onHand-held-pending',
+} as const;
+export type QbposAvailableQtyFormula =
+  (typeof QBPOS_AVAILABLE_QTY_FORMULAS)[keyof typeof QBPOS_AVAILABLE_QTY_FORMULAS];
+
+export const QBPOS_INVOICE_NUMBERINGS = {
+  SEQUENTIAL_MAX_PLUS_ONE: 'sequential-max-plus-one',
+} as const;
+export type QbposInvoiceNumbering =
+  (typeof QBPOS_INVOICE_NUMBERINGS)[keyof typeof QBPOS_INVOICE_NUMBERINGS];
+
+export interface QbposParityConfig {
+  source: QbposParitySource;
+  discountBeforeTax: boolean;
+  roundingMode: QbposRoundingMode;
+  decimals: 2;
+  shippingTaxable: boolean;
+  availableQtyFormula: QbposAvailableQtyFormula;
+  invoiceNumbering: QbposInvoiceNumbering;
+  allowNegativeAvailableQuantity: boolean;
+}
+
 export interface AppSettings {
+  qbposParity?: QbposParityConfig;
   storeName: string;
   storeNameAr: string;
   storeLogo?: string;
