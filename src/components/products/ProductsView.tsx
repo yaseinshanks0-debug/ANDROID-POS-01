@@ -90,6 +90,11 @@ import {
 } from 'lucide-react';
 import { playTactileClick, playScannerBeep, triggerHaptic } from '../../lib/sound-fx';
 import { compressImageToOptimalDataUrl, useDebouncedValue } from '../../lib/performance-monitor';
+import {
+  PRODUCT_IMAGE_ERROR_CODES,
+  PRODUCT_IMAGE_LIMITS,
+  validateProductImageDataUrl,
+} from '../../lib/product-image-limits';
 
 /**
  * Resizes an uploaded image File into a compact WebP Data URL (with JPEG fallback) for reliable persistence (#2 WebP).
@@ -1059,6 +1064,23 @@ export const ProductsView: React.FC = () => {
         : formDefaultSaleUnit;
 
     const cleanImage = formImage.trim() || undefined;
+    if (cleanImage) {
+      const imageValidation = validateProductImageDataUrl(cleanImage);
+      if (!imageValidation.ok) {
+        const maxKb = Math.round(PRODUCT_IMAGE_LIMITS.MAX_DATA_URL_BYTES / 1024);
+        const actualKb = Math.ceil(imageValidation.bytes / 1024);
+        setErrorMessage(
+          imageValidation.errorCode === PRODUCT_IMAGE_ERROR_CODES.TOO_LARGE
+            ? isAr
+              ? `صورة المنتج كبيرة جداً (${actualKb} كيلوبايت). الحد الأقصى ${maxKb} كيلوبايت.`
+              : `Product image is too large (${actualKb} KB). Maximum is ${maxKb} KB.`
+            : isAr
+            ? 'صورة المنتج غير صالحة. اختر ملف صورة صالحاً.'
+            : 'Invalid product image. Choose a valid image file.'
+        );
+        return;
+      }
+    }
     const cleanDesc = formDescription.trim() || undefined;
     const cleanDescAr = formDescriptionAr.trim() || undefined;
     const cleanExpiryDate = formExpiryDate.trim() || null;
