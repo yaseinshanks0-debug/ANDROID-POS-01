@@ -21,6 +21,7 @@ import {
   searchUnavailableProductsKnowledgeBase,
 } from '../../analytics/unmet-demand.validation';
 import { triggerUniversalFileDownload } from '../../lib/native-file-download';
+import { buildReportDataFreshness } from '../../lib/report-data-freshness';
 import {
   listQbposReports,
   type QbposReportDefinition,
@@ -65,7 +66,6 @@ export const ReportsView: React.FC = () => {
     updateExchangeRate,
     unmetDemandRequests,
     openUnmetDemandModal,
-    customers,
   } = usePOS();
   const t = getTranslation(settings.language);
   const isAr = settings.language === 'ar';
@@ -144,6 +144,11 @@ export const ReportsView: React.FC = () => {
     valuationMode,
     anchorCurrency,
   ]);
+
+  const freshness = useMemo(
+    () => buildReportDataFreshness({ products, transactions, stockMovements }),
+    [products, transactions, stockMovements]
+  );
 
   // Compute exchange rate fluctuation badges & history series
   const rateFluctuations = useMemo(() => {
@@ -392,15 +397,6 @@ export const ReportsView: React.FC = () => {
             {t.exportInventoryCsv}
           </TactileButton>
         </div>
-      </div>
-
-      <div
-        data-testid="reports-live-record-counts"
-        className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 px-3 py-2 text-[11px] text-emerald-200"
-      >
-        {isAr
-          ? `بيانات مباشرة من الشركة الحالية: ${transactions.length} فاتورة، ${products.length} منتج، ${customers.length} عميل، ${stockMovements.length} حركة مخزون.`
-          : `Live company data in use: ${transactions.length} transactions, ${products.length} products, ${customers.length} customers, ${stockMovements.length} stock movements.`}
       </div>
 
       {/* Unavailable Products Knowledge Base & Decision Support Report (قاعدة المنتجات غير المتوفرة وتوصيات اتخاذ القرار) */}
@@ -842,6 +838,19 @@ export const ReportsView: React.FC = () => {
           )}
         </div>
       </AppCard>
+
+      <div
+        data-testid="reports-live-record-counts"
+        className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 px-3 py-2 text-[11px] text-emerald-200"
+      >
+        {isAr
+          ? `السجلات المستخدمة: ${freshness.productCount} منتج · ${freshness.transactionCount} عملية بيع · ${freshness.stockMovementCount} حركة مخزون`
+          : `Records in use: ${freshness.productCount} products · ${freshness.transactionCount} sales · ${freshness.stockMovementCount} stock movements`}
+        {freshness.excludedTransactionCount > 0 &&
+          (isAr
+            ? ` · ${freshness.excludedTransactionCount} عملية بيع خارج نافذة 30 يوماً`
+            : ` · ${freshness.excludedTransactionCount} sales outside the 30-day window`)}
+      </div>
 
       {reportViewMode === 'bi_suite' ? (
         <BusinessIntelligenceDashboard />
