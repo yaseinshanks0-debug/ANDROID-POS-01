@@ -80,6 +80,7 @@ export function buildPersistResult(params: BuildPersistResultParams): PersistRes
 export const PERSIST_STATUS_ACTIONS = {
   RESULT: 'result',
   RETRY: 'retry',
+  CLEAR: 'clear',
 } as const;
 
 export interface PersistStatusActionResult {
@@ -91,7 +92,14 @@ export interface PersistStatusActionRetry {
   type: typeof PERSIST_STATUS_ACTIONS.RETRY;
 }
 
-export type PersistStatusAction = PersistStatusActionResult | PersistStatusActionRetry;
+export interface PersistStatusActionClear {
+  type: typeof PERSIST_STATUS_ACTIONS.CLEAR;
+}
+
+export type PersistStatusAction =
+  | PersistStatusActionResult
+  | PersistStatusActionRetry
+  | PersistStatusActionClear;
 
 export interface PersistStatusState {
   lastResultByKey: Readonly<Record<string, PersistResult>>;
@@ -103,10 +111,17 @@ export const INITIAL_PERSIST_STATUS: PersistStatusState = {
   retryToken: 0,
 };
 
+export function clearPersistStatus(_state: PersistStatusState): PersistStatusState {
+  return INITIAL_PERSIST_STATUS;
+}
+
 export function reducePersistStatus(
   state: PersistStatusState,
   action: PersistStatusAction
 ): PersistStatusState {
+  if (action.type === PERSIST_STATUS_ACTIONS.CLEAR) {
+    return clearPersistStatus(state);
+  }
   if (action.type === PERSIST_STATUS_ACTIONS.RETRY) {
     return {
       lastResultByKey: state.lastResultByKey,

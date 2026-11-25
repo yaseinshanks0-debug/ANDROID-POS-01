@@ -569,6 +569,15 @@ export const POSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return 'comp-clean-store';
   });
 
+  const persistScopeRef = useRef(`${workspaceMode}:${currentCompanyId}`);
+  useEffect(() => {
+    const scope = `${workspaceMode}:${currentCompanyId}`;
+    if (persistScopeRef.current !== scope) {
+      persistScopeRef.current = scope;
+      dispatchPersistStatus({ type: PERSIST_STATUS_ACTIONS.CLEAR });
+    }
+  }, [workspaceMode, currentCompanyId]);
+
   const currentCompany = useMemo<CompanyProfile>(() => {
     if (workspaceMode === 'PRACTICE') {
       return PRACTICE_COMPANY_PROFILE;
