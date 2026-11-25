@@ -30,6 +30,14 @@ import {
 import { UnmetDemandRequestRecord } from '../analytics/analytics.types';
 import { getProductSerialNumber } from '../lib/inventory-rules';
 import {
+  buildPersistResult,
+  classifyPersistError,
+  estimateSerializedBytes,
+  PERSIST_ERROR_KINDS,
+  PERSIST_OUTCOMES,
+  type PersistResult,
+} from '../lib/persist-result';
+import {
   EXCHANGE_RATES_STORAGE_KEY,
   EXCHANGE_RATE_ITEMS_STORAGE_KEY,
   CURRENCIES_STORAGE_KEY,
@@ -562,6 +570,16 @@ export interface PersistCompanyScopedSliceParams<T> {
  * Serializes `value` once and persists it to the appropriate company-scoped or practice-mode
  * localStorage keys without redundant `JSON.stringify` allocations.
  */
+function describePersistError(error: unknown): string | undefined {
+  if (error instanceof Error) {
+    return error.message;
+  }
+  if (typeof error === 'string') {
+    return error;
+  }
+  return undefined;
+}
+
 export function persistCompanyScopedSlice<T>({
   value,
   workspaceMode,
@@ -569,21 +587,115 @@ export function persistCompanyScopedSlice<T>({
   prodBaseKey,
   practiceKey,
   mirrorGlobalProdKey = true,
-}: PersistCompanyScopedSliceParams<T>): void {
-  try {
-    if (workspaceMode === 'PRACTICE') {
-      if (practiceKey) {
-        localStorage.setItem(practiceKey, JSON.stringify(value));
-      }
-      return;
+}: PersistCompanyScopedSliceParams<T>): PersistResult {
+  const at = new Date().toISOString();
+
+  if (workspaceMode === 'PRACTICE') {
+    if (!practiceKey) {
+      return buildPersistResult({
+        ok: true,
+        outcome: PERSIST_OUTCOMES.SKIPPED,
+        key: prodBaseKey,
+        bytes: 0,
+        errorKind: PERSIST_ERROR_KINDS.NONE,
+        at,
+      });
     }
 
-    const serialized = JSON.stringify(value);
-    localStorage.setItem(getCompanyStorageKey(prodBaseKey, currentCompanyId), serialized);
-    if (mirrorGlobalProdKey) {
-      localStorage.setItem(prodBaseKey, serialized);
+    let practiceSerialized: string;
+    try {
+      practiceSerialized = JSON.stringify(value) ?? '';
+    } catch (error) {
+      return buildPersistResult({
+        ok: false,
+        outcome: PERSIST_OUTCOMES.FAILED,
+        key: practiceKey,
+        bytes: 0,
+        errorKind: classifyPersistError(error),
+        errorMessage: describePersistError(error),
+        at,
+      });
     }
-  } catch {}
+
+    try {
+      localStorage.setItem(practiceKey, practiceSerialized);
+    } catch (error) {
+      return buildPersistResult({
+        ok: false,
+        outcome: PERSIST_OUTCOMES.FAILED,
+        key: practiceKey,
+        bytes: estimateSerializedBytes(practiceSerialized),
+        errorKind: classifyPersistError(error),
+        errorMessage: describePersistError(error),
+        at,
+      });
+    }
+
+    return buildPersistResult({
+      ok: true,
+      outcome: PERSIST_OUTCOMES.OK,
+      key: practiceKey,
+      bytes: estimateSerializedBytes(practiceSerialized),
+      errorKind: PERSIST_ERROR_KINDS.NONE,
+      at,
+    });
+  }
+
+  let serialized: string;
+  try {
+    serialized = JSON.stringify(value) ?? '';
+  } catch (error) {
+    return buildPersistResult({
+      ok: false,
+      outcome: PERSIST_OUTCOMES.FAILED,
+      key: prodBaseKey,
+      bytes: 0,
+      errorKind: classifyPersistError(error),
+      errorMessage: describePersistError(error),
+      at,
+    });
+  }
+
+  const primaryKey = getCompanyStorageKey(prodBaseKey, currentCompanyId);
+  try {
+    localStorage.setItem(primaryKey, serialized);
+  } catch (error) {
+    return buildPersistResult({
+      ok: false,
+      outcome: PERSIST_OUTCOMES.FAILED,
+      key: primaryKey,
+      bytes: estimateSerializedBytes(serialized),
+      errorKind: classifyPersistError(error),
+      errorMessage: describePersistError(error),
+      at,
+    });
+  }
+
+  if (mirrorGlobalProdKey) {
+    try {
+      localStorage.setItem(prodBaseKey, serialized);
+    } catch (error) {
+      return buildPersistResult({
+        ok: false,
+        outcome: PERSIST_OUTCOMES.PARTIAL,
+        key: primaryKey,
+        mirrorKey: prodBaseKey,
+        bytes: estimateSerializedBytes(serialized),
+        errorKind: classifyPersistError(error),
+        errorMessage: describePersistError(error),
+        at,
+      });
+    }
+  }
+
+  return buildPersistResult({
+    ok: true,
+    outcome: PERSIST_OUTCOMES.OK,
+    key: primaryKey,
+    bytes: estimateSerializedBytes(serialized),
+    errorKind: PERSIST_ERROR_KINDS.NONE,
+    at,
+  });
 }
 
 export function persistStorageValue<T>(
