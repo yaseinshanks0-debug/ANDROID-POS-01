@@ -31,6 +31,9 @@ export interface CashLedgerContextValue {
 
 export const CashLedgerContext = createContext<CashLedgerContextValue | null>(null);
 
+// POSContext supplies currentCompanyId at runtime but omits it from POSContextType.
+type PosScope = ReturnType<typeof usePOS> & { currentCompanyId?: string };
+
 interface CashLedgerScopeProviderProps {
   children: ReactNode;
   workspaceMode: WorkspaceMode;
@@ -72,6 +75,7 @@ function CashLedgerScopeProvider({
     currentCompanyId,
     prodBaseKey: STORAGE_KEYS.CASH_LEDGER,
     practiceKey: PRACTICE_STORAGE_KEYS.CASH_LEDGER,
+    mirrorGlobalProdKey: false,
   });
 
   const recordMovements = useCallback(
@@ -114,8 +118,13 @@ function CashLedgerScopeProvider({
 }
 
 export function CashLedgerProvider({ children }: { children: ReactNode }) {
-  const { workspaceMode, currentCompany } = usePOS();
-  const currentCompanyId = currentCompany.id;
+  const pos: PosScope = usePOS();
+  const { workspaceMode } = pos;
+  const runtimeCompanyId = pos.currentCompanyId;
+  const currentCompanyId =
+    runtimeCompanyId && runtimeCompanyId.trim().length > 0
+      ? runtimeCompanyId
+      : 'comp-unscoped';
 
   // A new scope mounts a fresh provider: no old company's movements can be
   // persisted into the new company's key, and practice stays fully isolated.
@@ -133,7 +142,7 @@ export function CashLedgerProvider({ children }: { children: ReactNode }) {
 export function useCashLedger(): CashLedgerContextValue {
   const context = useContext(CashLedgerContext);
   if (!context) {
-    throw new Error('useCashLedger must be used within a CashLedgerProvider');
+    throw new Error('يجب استخدام دفتر النقد داخل مزوّد الدفتر فقط');
   }
   return context;
 }
