@@ -24,8 +24,10 @@ const {
   OWNER_WITHDRAWAL,
   SUPPLIER_PAYMENT,
   OPENING_BALANCE,
+  SAFE_TO_BANK,
+  GOODS_RECEIPT,
 } = CASH_MOVEMENT_KINDS;
-const { SAFE, BANK, OWNER_EQUITY, SUPPLIER } = LEDGER_ACCOUNTS;
+const { SAFE, BANK, OWNER_EQUITY, SUPPLIER, INVENTORY } = LEDGER_ACCOUNTS;
 
 test('a later rate change does not alter a stored sale USD value', () => {
   const sale = createCashMovement({ ...baseInput(), kind: SALE_CASH, amount: 100000, exchangeRate: 400 });
@@ -76,4 +78,19 @@ test('a depreciation is a negative FX loss that lowers net profit', () => {
   const sale = createCashMovement({ ...baseInput(), kind: SALE_CASH, amount: 100000, exchangeRate: 400 });
   assert.equal(buildFxDifference([sale], 500), -50);
   assert.equal(buildPerformanceReport([sale], 500).netProfitUsd, 200);
+});
+
+test('an internal safe-to-bank transfer has no net FX exposure', () => {
+  const transfer = createCashMovement({ ...baseInput(), kind: SAFE_TO_BANK, fromAccount: SAFE, toAccount: BANK, amount: 100000, exchangeRate: 400, referenceNumber: 'OP-8', attachmentDataUrl: 'data:image/png;base64,AAAA' });
+  assert.equal(buildFxDifference([transfer], 500), 0);
+});
+
+test('a supplier payment has no net FX exposure', () => {
+  const payment = createCashMovement({ ...baseInput(), kind: SUPPLIER_PAYMENT, fromAccount: BANK, toAccount: SUPPLIER, amount: 70000, exchangeRate: 400, referenceNumber: 'OP-9', attachmentDataUrl: 'data:image/png;base64,AAAA' });
+  assert.equal(buildFxDifference([payment], 500), 0);
+});
+
+test('a goods receipt is an FX gain when the SDG depreciates', () => {
+  const receipt = createCashMovement({ ...baseInput(), kind: GOODS_RECEIPT, fromAccount: SUPPLIER, toAccount: INVENTORY, amount: 100000, exchangeRate: 400 });
+  assert.equal(buildFxDifference([receipt], 500), 50);
 });

@@ -10,7 +10,6 @@ import type {
 } from './cash-ledger';
 import {
   CASH_MOVEMENT_KINDS,
-  LEDGER_ACCOUNTS,
   movementUsdAmount,
 } from './cash-ledger';
 
@@ -71,27 +70,25 @@ function hasUsableRate(rate: number): boolean {
   return Number.isFinite(rate) && rate > 0;
 }
 
-/** Only these accounts carry an SDG monetary position that is revalued. */
-const MONETARY_ACCOUNT_FLAGS: Record<LedgerAccount, boolean> = {
-  [LEDGER_ACCOUNTS.SAFE]: true,
-  [LEDGER_ACCOUNTS.BANK]: true,
-  [LEDGER_ACCOUNTS.CUSTOMER]: true,
-  [LEDGER_ACCOUNTS.SUPPLIER]: true,
-  [LEDGER_ACCOUNTS.OWNER_EQUITY]: false,
-  [LEDGER_ACCOUNTS.INVENTORY]: false,
-};
-
 /**
- * Signed SDG position change: +amount into a monetary destination, -amount out
- * of a monetary source, 0 when neither side is monetary. A monetary destination
- * takes precedence when both sides are monetary, so a cash sale (CUSTOMER to
- * SAFE) is revalued as the cash inflow, per the ruling on spec decision #4.
+ * Signed SDG exposure by kind (spec decision #4): inflows are +1, neutral
+ * internal transfers and liability settlements are 0, liability-creating
+ * receipts/accruals are -1. Exhaustive over every CashMovementKind.
  */
-function signedMonetarySdgAmount(movement: CashMovement): number {
-  if (MONETARY_ACCOUNT_FLAGS[movement.toAccount]) return movement.amount;
-  if (MONETARY_ACCOUNT_FLAGS[movement.fromAccount]) return -movement.amount;
-  return 0;
-}
+const FX_SIGNED_DIRECTION: Record<CashMovementKind, -1 | 0 | 1> = {
+  [CASH_MOVEMENT_KINDS.OPENING_BALANCE]: 1,
+  [CASH_MOVEMENT_KINDS.SALE_CASH]: 1,
+  [CASH_MOVEMENT_KINDS.SALE_CARD]: 1,
+  [CASH_MOVEMENT_KINDS.SALE_QR]: 1,
+  [CASH_MOVEMENT_KINDS.SALE_BANK_TRANSFER]: 1,
+  [CASH_MOVEMENT_KINDS.BANK_TO_SAFE]: 0,
+  [CASH_MOVEMENT_KINDS.SAFE_TO_BANK]: 0,
+  [CASH_MOVEMENT_KINDS.SUPPLIER_PAYMENT]: 0,
+  [CASH_MOVEMENT_KINDS.EXPENSE_SETTLEMENT]: 0,
+  [CASH_MOVEMENT_KINDS.OWNER_WITHDRAWAL]: -1,
+  [CASH_MOVEMENT_KINDS.GOODS_RECEIPT]: -1,
+  [CASH_MOVEMENT_KINDS.EXPENSE_ACCRUAL]: -1,
+};
 
 export function buildCashStatement(
   movements: readonly CashMovement[],
@@ -139,9 +136,9 @@ export function buildFxDifference(
 
   let differenceUsd = 0;
   for (const movement of movements) {
-    if (!hasUsableRate(movement.exchangeRate)) continue;
-    const signedSdgAmount = signedMonetarySdgAmount(movement);
-    if (signedSdgAmount === 0) continue;
+    const direction = FX_SIGNED_DIRECTION[movement.kind];
+    if (direction === 0 || !hasUsableRate(movement.exchangeRate)) continue;
+    const signedSdgAmount = direction * movement.amount;
     differenceUsd +=
       signedSdgAmount / closingRate - signedSdgAmount / movement.exchangeRate;
   }
