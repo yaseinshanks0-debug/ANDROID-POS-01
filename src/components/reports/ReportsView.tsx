@@ -61,6 +61,9 @@ import {
   Plus,
 } from 'lucide-react';
 
+/** Safe/bank and today-rate capital outputs are SDG-denominated builder figures. */
+const LEDGER_REPORT_CURRENCY = 'SDG';
+
 /** All recorded movements are in scope; the builders apply the date filter. */
 const LEDGER_STATEMENT_PERIOD = {
   FROM_ISO: '',
@@ -398,7 +401,7 @@ export const ReportsView: React.FC = () => {
   }, [ledgerMovements, closingRate]);
 
   const baseCurrencyAmount = (amount: number): string =>
-    formatCurrency(amount, settings.currency, settings.language);
+    formatCurrency(amount, LEDGER_REPORT_CURRENCY, settings.language);
   const usdAmount = (amount: number): string =>
     formatCurrency(amount, 'USD', settings.language);
 
@@ -941,8 +944,8 @@ export const ReportsView: React.FC = () => {
           </div>
           <span className="text-[11px] text-neutral-400">
             {isAr
-              ? `الفترة المحددة: كل الحركات المسجّلة · العملة الأساسية: ${settings.currency}`
-              : `Selected period: all recorded movements · Base currency: ${settings.currency}`}
+              ? `الفترة المحددة: كل الحركات المسجّلة · العملة الأساسية: ${LEDGER_REPORT_CURRENCY}`
+              : `Selected period: all recorded movements · Base currency: ${LEDGER_REPORT_CURRENCY}`}
           </span>
         </div>
 
@@ -1036,7 +1039,15 @@ export const ReportsView: React.FC = () => {
                 value={usdAmount(ledgerReports.performance.operatingProfitUsd)}
               />
               <StatementAmountRow
-                label={isAr ? 'صافي الربح' : 'Net profit'}
+                label={
+                  isAr
+                    ? closingRate === undefined
+                      ? 'صافي الربح'
+                      : 'صافي الربح شامل فرق الصرف'
+                    : closingRate === undefined
+                    ? 'Net profit'
+                    : 'Net profit including FX difference'
+                }
                 value={usdAmount(ledgerReports.performance.netProfitUsd)}
                 valueClassName="text-amber-400"
               />
@@ -1127,7 +1138,11 @@ export const ReportsView: React.FC = () => {
                 </p>
               ) : (
                 <StatementAmountRow
-                  label={isAr ? 'رأس المال بالعملة الأساسية (بسعر اليوم)' : 'Capital in base currency (at today\'s rate)'}
+                  label={
+                    isAr
+                      ? `رأس المال (${LEDGER_REPORT_CURRENCY}) بسعر اليوم`
+                      : `Capital (${LEDGER_REPORT_CURRENCY}) at today's rate`
+                  }
                   value={baseCurrencyAmount(ledgerReports.capital.closingCapitalSdgAtToday)}
                   valueClassName="text-violet-300"
                 />
