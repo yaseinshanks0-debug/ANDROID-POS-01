@@ -82,6 +82,7 @@ export const STORAGE_KEYS = {
   ACTIVE_BRANCH_ID: 'dqnamo_pos_active_branch_id_v1',
   EXPENSES: 'pos_expenses',
   SESSION_TOKEN: 'dqnamo_pos_session_token_v1',
+  CASH_LEDGER: 'dqnamo_pos_cash_ledger_v1',
 };
 
 export const PRACTICE_STORAGE_KEYS = {
@@ -93,6 +94,7 @@ export const PRACTICE_STORAGE_KEYS = {
   USERS: 'dqnamo_pos_practice_users_v1',
   UNMET_DEMAND_REQUESTS: 'dqnamo_pos_practice_unmet_demand_v1',
   EXPENSES: 'dqnamo_pos_practice_expenses_v1',
+  CASH_LEDGER: 'dqnamo_pos_practice_cash_ledger_v1',
 };
 
 export const DEFAULT_COMPANY_PROFILE: CompanyProfile = {
