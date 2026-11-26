@@ -8,13 +8,21 @@ import assert from 'node:assert/strict';
 import {
   assertSufficientBalance,
   buildJournalLines,
+  buildReceiptMovements,
+  buildSaleMovement,
   computeAccountBalances,
   createCashMovement,
   CASH_MOVEMENT_KINDS,
   LEDGER_ACCOUNTS,
+  mergeMovementsById,
   movementUsdAmount,
 } from '../cash-ledger';
-import { baseInput, emptyBalances } from './cash-ledger-fixtures';
+import {
+  baseInput,
+  emptyBalances,
+  receiptFixture,
+  saleFixture,
+} from './cash-ledger-fixtures';
 
 const {
   SALE_BANK_TRANSFER,
@@ -23,8 +31,9 @@ const {
   OWNER_WITHDRAWAL,
   SUPPLIER_PAYMENT,
   OPENING_BALANCE,
+  GOODS_RECEIPT,
 } = CASH_MOVEMENT_KINDS;
-const { SAFE, BANK, OWNER_EQUITY } = LEDGER_ACCOUNTS;
+const { SAFE, BANK, OWNER_EQUITY, SUPPLIER } = LEDGER_ACCOUNTS;
 
 test('createCashMovement rejects zero, negative and non-finite amounts in Arabic', () => {
   for (const amount of [0, -5, Number.NaN, Number.POSITIVE_INFINITY]) {
@@ -76,4 +85,37 @@ test('assertSufficientBalance throws an Arabic error when the source is overdraw
 
 test('movementUsdAmount uses the rate stored on the movement', () => {
   assert.equal(movementUsdAmount(createCashMovement({ ...baseInput(), exchangeRate: 500 })), 200);
+});
+
+test('buildSaleMovement maps each payment method to exactly one account', () => {
+  assert.equal(buildSaleMovement({ ...saleFixture(), paymentMethod: 'cash' })?.toAccount, SAFE);
+  assert.equal(buildSaleMovement({ ...saleFixture(), paymentMethod: 'card' })?.toAccount, BANK);
+  assert.equal(buildSaleMovement({ ...saleFixture(), paymentMethod: 'qr_nfc' })?.toAccount, BANK);
+  assert.equal(buildSaleMovement({ ...saleFixture(), paymentMethod: 'bank_transfer', transferReference: 'OP-1', transferReceiptImage: 'data:image/png;base64,AAAA' })?.toAccount, BANK);
+});
+
+test('buildSaleMovement returns null when the transaction has no usable rate', () => {
+  assert.equal(buildSaleMovement({ ...saleFixture(), exchangeRateUsed: undefined }), null);
+  assert.equal(buildSaleMovement({ ...saleFixture(), exchangeRateUsed: Number.NaN }), null);
+});
+
+test('a bank-transfer sale never changes the safe balance', () => {
+  const sale = buildSaleMovement({ ...saleFixture(), paymentMethod: 'bank_transfer', transferReference: 'OP-9', transferReceiptImage: 'data:image/png;base64,AAAA' });
+  assert.ok(sale);
+  assert.equal(computeAccountBalances([sale]).safe, 0);
+  assert.equal(computeAccountBalances([sale]).bank, 100000);
+});
+
+test('buildReceiptMovements creates one supplier movement per restock invoice', () => {
+  const results = buildReceiptMovements([receiptFixture(), { ...receiptFixture(), id: 'sale-2', type: 'sale' }]);
+  assert.equal(results.length, 1);
+  assert.equal(results[0].kind, GOODS_RECEIPT);
+  assert.equal(results[0].toAccount, SUPPLIER);
+  assert.equal(results[0].amount, 70000);
+});
+
+test('mergeMovementsById ignores duplicate sourceId', () => {
+  const first = createCashMovement({ ...baseInput(), sourceId: 'sale-1' });
+  const again = createCashMovement({ ...baseInput(), sourceId: 'sale-1' });
+  assert.equal(mergeMovementsById([], [first, again]).length, 1);
 });

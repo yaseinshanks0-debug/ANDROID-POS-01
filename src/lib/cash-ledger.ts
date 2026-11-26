@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import type { StockMovement, SupportedCurrency } from './types';
-import { isRecord } from './types';
+import type { StockMovement, SupportedCurrency, Transaction } from './types';
+import { isRecord, PAYMENT_METHODS } from './types';
 
 export const LEDGER_ACCOUNTS = {
   SAFE: 'safe',
@@ -39,6 +39,25 @@ export const RATE_SOURCES = {
   RATE_HISTORY: 'rate_history',
 } as const;
 export type RateSource = (typeof RATE_SOURCES)[keyof typeof RATE_SOURCES];
+
+const SALE_MOVEMENT_CONFIG = {
+  [PAYMENT_METHODS.CASH]: {
+    kind: CASH_MOVEMENT_KINDS.SALE_CASH,
+    toAccount: LEDGER_ACCOUNTS.SAFE,
+  },
+  [PAYMENT_METHODS.CARD]: {
+    kind: CASH_MOVEMENT_KINDS.SALE_CARD,
+    toAccount: LEDGER_ACCOUNTS.BANK,
+  },
+  [PAYMENT_METHODS.QR_NFC]: {
+    kind: CASH_MOVEMENT_KINDS.SALE_QR,
+    toAccount: LEDGER_ACCOUNTS.BANK,
+  },
+  [PAYMENT_METHODS.BANK_TRANSFER]: {
+    kind: CASH_MOVEMENT_KINDS.SALE_BANK_TRANSFER,
+    toAccount: LEDGER_ACCOUNTS.BANK,
+  },
+} as const;
 
 export const JOURNAL_DR_CR = {
   DEBIT: 'debit',
@@ -108,6 +127,10 @@ function isNonEmptyString(value: unknown): value is string {
 
 function isPositiveFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0;
+}
+
+function isFiniteRate(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
 }
 
 function isKnownKind(value: unknown): value is CashMovementKind {
@@ -190,6 +213,101 @@ export function createCashMovement(input: NewCashMovementInput): CashMovement {
   if (input.settledAt !== undefined) movement.settledAt = input.settledAt;
   if (input.sourceId !== undefined) movement.sourceId = input.sourceId;
   return movement;
+}
+
+export function buildSaleMovement(
+  transaction: Pick<
+    Transaction,
+    | 'id'
+    | 'timestamp'
+    | 'branchId'
+    | 'currency'
+    | 'exchangeRateUsed'
+    | 'paymentMethod'
+    | 'grandTotal'
+    | 'transferReference'
+    | 'transferReceiptImage'
+    | 'transferReceiptImages'
+  >,
+): CashMovement | null {
+  const exchangeRate = transaction.exchangeRateUsed;
+  if (!isFiniteRate(exchangeRate)) return null;
+
+  const config = SALE_MOVEMENT_CONFIG[transaction.paymentMethod];
+  if (!config) return null;
+
+  return createCashMovement({
+    companyId: '',
+    branchId: transaction.branchId,
+    kind: config.kind,
+    fromAccount: LEDGER_ACCOUNTS.CUSTOMER,
+    toAccount: config.toAccount,
+    amount: transaction.grandTotal,
+    currency: transaction.currency ?? 'SDG',
+    exchangeRate,
+    rateSource: RATE_SOURCES.TRANSACTION,
+    referenceNumber: transaction.transferReference,
+    attachmentDataUrl:
+      transaction.transferReceiptImages?.[0] ?? transaction.transferReceiptImage,
+    occurredAt: transaction.timestamp,
+    descriptionAr: `بيع ${transaction.paymentMethod}`,
+    descriptionEn: `Sale (${transaction.paymentMethod})`,
+    sourceId: transaction.id,
+    createdBy: 'system',
+  });
+}
+
+export function buildReceiptMovements(
+  stockMovements: readonly ReceiptInput[],
+): CashMovement[] {
+  const movements: CashMovement[] = [];
+  for (const stockMovement of stockMovements) {
+    if (
+      stockMovement.type !== 'restock' ||
+      !isFiniteRate(stockMovement.exchangeRate)
+    ) {
+      continue;
+    }
+    movements.push(
+      createCashMovement({
+        companyId: '',
+        kind: CASH_MOVEMENT_KINDS.GOODS_RECEIPT,
+        fromAccount: LEDGER_ACCOUNTS.INVENTORY,
+        toAccount: LEDGER_ACCOUNTS.SUPPLIER,
+        amount: (stockMovement.unitCost ?? Number.NaN) * stockMovement.quantityChange,
+        currency: stockMovement.currency ?? 'SDG',
+        exchangeRate: stockMovement.exchangeRate,
+        rateSource: RATE_SOURCES.TRANSACTION,
+        referenceNumber: stockMovement.invoiceNumber,
+        occurredAt: stockMovement.timestamp,
+        descriptionAr: stockMovement.supplierName
+          ? `استلام بضاعة من ${stockMovement.supplierName}`
+          : 'استلام بضاعة',
+        descriptionEn: stockMovement.supplierName
+          ? `Goods receipt from ${stockMovement.supplierName}`
+          : 'Goods receipt',
+        sourceId: stockMovement.id,
+        createdBy: 'system',
+      }),
+    );
+  }
+  return movements;
+}
+
+export function mergeMovementsById(
+  existing: readonly CashMovement[],
+  incoming: readonly CashMovement[],
+): CashMovement[] {
+  const merged: CashMovement[] = [];
+  const seenSourceIds = new Set<string>();
+  for (const movement of [...existing, ...incoming]) {
+    if (movement.sourceId !== undefined) {
+      if (seenSourceIds.has(movement.sourceId)) continue;
+      seenSourceIds.add(movement.sourceId);
+    }
+    merged.push(movement);
+  }
+  return merged;
 }
 
 export function movementUsdAmount(movement: CashMovement): number {
