@@ -21,7 +21,6 @@ import type { LedgerAccount } from '../../lib/cash-ledger';
 import { validateLedgerAttachment } from '../../lib/ledger-attachment';
 import { getTranslation } from '../../lib/translations';
 import { APP_LANGUAGES } from '../../lib/types';
-import { useLedgerSync } from './useLedgerSync';
 
 const OPENING_DESTINATIONS = {
   SAFE: { account: LEDGER_ACCOUNTS.SAFE, labelAr: 'الخزنة' },
@@ -109,7 +108,6 @@ function errorMessageAr(error: unknown, fallbackAr: string): string {
 }
 
 export const CashSafeView: React.FC = () => {
-  useLedgerSync();
   const { movements, recordMovement } = useCashLedger();
   const { settings, currentCompanyId, currentUser } = usePOS();
   const t = getTranslation(settings.language);

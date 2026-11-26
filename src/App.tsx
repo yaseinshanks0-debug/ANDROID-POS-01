@@ -17,6 +17,7 @@ import { SalesView } from './components/sales/SalesView';
 import { ExpensesView } from './components/expenses/ExpensesView';
 import { ReportsView } from './components/reports/ReportsView';
 import { CashSafeView } from './components/cash/CashSafeView';
+import { useLedgerSync } from './components/cash/useLedgerSync';
 import { SettingsView } from './components/settings/SettingsView';
 import { TrainingTourOverlay } from './components/tour/TrainingTourOverlay';
 import { UnmetDemandCaptureModal } from './components/analytics/UnmetDemandCaptureModal';
@@ -29,6 +30,7 @@ import { shouldShowLoginGate } from './lib/local-auth';
 import { StatusBar, Style } from '@capacitor/status-bar';
 
 function POSAppInner() {
+  useLedgerSync();
   const {
     settings,
     workspaceMode,
