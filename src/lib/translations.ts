@@ -18,6 +18,7 @@ export const translations = {
     sales: 'Sales',
     expenses: 'Expenses',
     reports: 'Reports',
+    cashSafe: 'Safe / Bank',
     settings: 'Settings',
 
     // Dashboard
@@ -209,6 +210,7 @@ export const translations = {
     sales: 'المبيعات',
     expenses: 'المنصرفات',
     reports: 'التقارير',
+    cashSafe: 'الخزنة',
     settings: 'الإعدادات',
 
     // Dashboard

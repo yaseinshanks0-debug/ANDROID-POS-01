@@ -5,6 +5,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { POSProvider, usePOS } from './context/POSContext';
+import { CashLedgerProvider } from './context/CashLedgerContext';
 import { AppHeader } from './components/layout/AppHeader';
 import { BottomNavigation } from './components/layout/BottomNavigation';
 import { CheckoutView } from './components/checkout/CheckoutView';
@@ -15,6 +16,7 @@ import { CustomersView } from './components/customers/CustomersView';
 import { SalesView } from './components/sales/SalesView';
 import { ExpensesView } from './components/expenses/ExpensesView';
 import { ReportsView } from './components/reports/ReportsView';
+import { CashSafeView } from './components/cash/CashSafeView';
 import { SettingsView } from './components/settings/SettingsView';
 import { TrainingTourOverlay } from './components/tour/TrainingTourOverlay';
 import { UnmetDemandCaptureModal } from './components/analytics/UnmetDemandCaptureModal';
@@ -136,6 +138,7 @@ function POSAppInner() {
           {activeTab === 'sales' && <SalesView />}
           {activeTab === 'expenses' && <ExpensesView />}
           {activeTab === 'reports' && <ReportsView />}
+          {activeTab === 'cash' && <CashSafeView />}
           {activeTab === 'settings' && <SettingsView />}
         </ViewErrorBoundary>
       </main>
@@ -200,7 +203,9 @@ function POSAppInner() {
 export default function App() {
   return (
     <POSProvider>
-      <POSAppInner />
+      <CashLedgerProvider>
+        <POSAppInner />
+      </CashLedgerProvider>
     </POSProvider>
   );
 }

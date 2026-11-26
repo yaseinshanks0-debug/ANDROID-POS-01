@@ -732,6 +732,7 @@ export const APP_NAV_TABS = {
   SALES: 'sales',
   EXPENSES: 'expenses',
   REPORTS: 'reports',
+  CASH: 'cash',
   SETTINGS: 'settings',
 } as const;
 export type AppNavTab = (typeof APP_NAV_TABS)[keyof typeof APP_NAV_TABS];

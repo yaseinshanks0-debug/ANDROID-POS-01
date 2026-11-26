@@ -14,6 +14,7 @@ import {
   Receipt,
   Wallet,
   BarChart3,
+  Vault,
   Settings,
 } from 'lucide-react';
 import { usePOS } from '../../context/POSContext';
@@ -36,6 +37,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'expenses', labelKey: 'expenses', icon: Wallet },
   { id: 'customers', labelKey: 'customers', icon: Users },
   { id: 'reports', labelKey: 'reports', icon: BarChart3 },
+  { id: 'cash', labelKey: 'cashSafe', icon: Vault },
   { id: 'settings', labelKey: 'settings', icon: Settings },
 ];
 
@@ -56,7 +58,7 @@ export const BottomNavigation: React.FC = () => {
       role="navigation"
       aria-label="Main application navigation"
     >
-      <div className="max-w-[1600px] mx-auto px-1 sm:px-3 grid grid-cols-9 overflow-hidden overscroll-none touch-manipulation gap-0.5 sm:gap-1 h-16 items-center">
+      <div className="max-w-[1600px] mx-auto px-1 sm:px-3 grid grid-cols-10 overflow-hidden overscroll-none touch-manipulation gap-0.5 sm:gap-1 h-16 items-center">
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;
