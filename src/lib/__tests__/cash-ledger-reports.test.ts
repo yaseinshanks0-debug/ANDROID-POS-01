@@ -26,6 +26,8 @@ const {
   OPENING_BALANCE,
   SAFE_TO_BANK,
   GOODS_RECEIPT,
+  EXPENSE_ACCRUAL,
+  EXPENSE_SETTLEMENT,
 } = CASH_MOVEMENT_KINDS;
 const { SAFE, BANK, OWNER_EQUITY, SUPPLIER, INVENTORY } = LEDGER_ACCOUNTS;
 
@@ -93,4 +95,21 @@ test('a supplier payment has no net FX exposure', () => {
 test('a goods receipt is an FX gain when the SDG depreciates', () => {
   const receipt = createCashMovement({ ...baseInput(), kind: GOODS_RECEIPT, fromAccount: SUPPLIER, toAccount: INVENTORY, amount: 100000, exchangeRate: 400 });
   assert.equal(buildFxDifference([receipt], 500), 50);
+});
+
+test('a deferred expense is recognised once at its accrual-date rate', () => {
+  const accrual = createCashMovement({ ...baseInput(), kind: EXPENSE_ACCRUAL, fromAccount: SUPPLIER, toAccount: SAFE, amount: 200000, exchangeRate: 400, occurredAt: '2026-11-01T00:00:00.000Z', settledAt: '2026-11-07T00:00:00.000Z' });
+  const report = buildPerformanceReport([accrual], 500);
+  assert.equal(report.operatingExpensesUsd, 500);
+  assert.equal(report.excludedWithoutRate, 0);
+});
+
+test('settling a deferred expense later never double-counts it or touches the sale margin', () => {
+  const sale = createCashMovement({ ...baseInput(), kind: SALE_CASH, amount: 100000, exchangeRate: 400 });
+  const accrual = createCashMovement({ ...baseInput(), kind: EXPENSE_ACCRUAL, fromAccount: SUPPLIER, toAccount: SAFE, amount: 200000, exchangeRate: 400, occurredAt: '2026-11-01T00:00:00.000Z', settledAt: '2026-11-07T00:00:00.000Z' });
+  const settlement = createCashMovement({ ...baseInput(), kind: EXPENSE_SETTLEMENT, fromAccount: BANK, toAccount: SUPPLIER, amount: 200000, exchangeRate: 500, occurredAt: '2026-11-07T00:00:00.000Z', referenceNumber: 'OP-7', attachmentDataUrl: 'data:image/png;base64,AAAA' });
+  const report = buildPerformanceReport([sale, accrual, settlement]);
+  assert.equal(report.operatingExpensesUsd, 500);
+  assert.equal(report.operatingProfitUsd, -250);
+  assert.equal(report.fxDifferenceUsd, 0);
 });
