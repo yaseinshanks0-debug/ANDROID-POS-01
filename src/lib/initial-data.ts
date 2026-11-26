@@ -179,7 +179,7 @@ export const INITIAL_SETTINGS: AppSettings = {
     GBP: 3450,
   },
   autoAdjustSdgPricesOnRateIncrease: true,
-  sdgPriceAdjustmentPolicy: 'increase_only',
+  sdgPriceAdjustmentPolicy: 'proportional',
   taxRatePercent: 8.5,
   isTaxInclusive: false,
   qbposParity: DEFAULT_QBPOS_PARITY_CONFIG,
