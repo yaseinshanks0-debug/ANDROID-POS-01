@@ -6,10 +6,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  assertSufficientBalance,
+  buildJournalLines,
+  computeAccountBalances,
   createCashMovement,
   CASH_MOVEMENT_KINDS,
+  LEDGER_ACCOUNTS,
+  movementUsdAmount,
 } from '../cash-ledger';
-import { baseInput } from './cash-ledger-fixtures';
+import { baseInput, emptyBalances } from './cash-ledger-fixtures';
 
 const {
   SALE_BANK_TRANSFER,
@@ -17,7 +22,9 @@ const {
   SAFE_TO_BANK,
   OWNER_WITHDRAWAL,
   SUPPLIER_PAYMENT,
+  OPENING_BALANCE,
 } = CASH_MOVEMENT_KINDS;
+const { SAFE, BANK, OWNER_EQUITY } = LEDGER_ACCOUNTS;
 
 test('createCashMovement rejects zero, negative and non-finite amounts in Arabic', () => {
   for (const amount of [0, -5, Number.NaN, Number.POSITIVE_INFINITY]) {
@@ -44,4 +51,29 @@ test('createCashMovement accepts a cash sale and stamps an id', () => {
   const movement = createCashMovement(baseInput());
   assert.ok(movement.id.length > 0);
   assert.equal(movement.amount, 100000);
+});
+
+test('computeAccountBalances derives cash balances and leaves the safe untouched by a bank withdrawal', () => {
+  const openSafe = createCashMovement({ ...baseInput(), kind: OPENING_BALANCE, fromAccount: OWNER_EQUITY, toAccount: SAFE, amount: 500000 });
+  const openBank = createCashMovement({ ...baseInput(), kind: OPENING_BALANCE, fromAccount: OWNER_EQUITY, toAccount: BANK, amount: 200000 });
+  const withdrawal = createCashMovement({ ...baseInput(), kind: BANK_TO_SAFE, fromAccount: BANK, toAccount: SAFE, amount: 90000, referenceNumber: 'OP-1', attachmentDataUrl: 'data:image/png;base64,AAAA' });
+  const balances = computeAccountBalances([openSafe, openBank, withdrawal]);
+  assert.equal(balances.safe, 590000);
+  assert.equal(balances.bank, 110000);
+});
+
+test('buildJournalLines produces equal debit and credit in USD', () => {
+  const lines = buildJournalLines(createCashMovement({ ...baseInput(), amount: 100000, exchangeRate: 400 }));
+  assert.equal(lines.length, 2);
+  assert.equal(lines[0].amountUsd, 250);
+  assert.equal(lines[1].amountUsd, 250);
+  assert.notEqual(lines[0].drCr, lines[1].drCr);
+});
+
+test('assertSufficientBalance throws an Arabic error when the source is overdrawn', () => {
+  assert.throws(() => assertSufficientBalance({ ...emptyBalances(), safe: 1000 }, SAFE, 2000), /رصيد المصدر غير كافٍ/);
+});
+
+test('movementUsdAmount uses the rate stored on the movement', () => {
+  assert.equal(movementUsdAmount(createCashMovement({ ...baseInput(), exchangeRate: 500 })), 200);
 });

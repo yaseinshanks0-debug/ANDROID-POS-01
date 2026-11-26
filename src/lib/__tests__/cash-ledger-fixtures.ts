@@ -8,9 +8,21 @@ import {
   CASH_MOVEMENT_KINDS,
   LEDGER_ACCOUNTS,
   RATE_SOURCES,
+  type LedgerAccount,
   type NewCashMovementInput,
   type ReceiptInput,
 } from '../cash-ledger';
+
+export function emptyBalances(): Record<LedgerAccount, number> {
+  return {
+    [LEDGER_ACCOUNTS.SAFE]: 0,
+    [LEDGER_ACCOUNTS.BANK]: 0,
+    [LEDGER_ACCOUNTS.CUSTOMER]: 0,
+    [LEDGER_ACCOUNTS.SUPPLIER]: 0,
+    [LEDGER_ACCOUNTS.OWNER_EQUITY]: 0,
+    [LEDGER_ACCOUNTS.INVENTORY]: 0,
+  };
+}
 
 export function baseInput(): NewCashMovementInput {
   return {

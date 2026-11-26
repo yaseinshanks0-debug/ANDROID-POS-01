@@ -40,6 +40,12 @@ export const RATE_SOURCES = {
 } as const;
 export type RateSource = (typeof RATE_SOURCES)[keyof typeof RATE_SOURCES];
 
+export const JOURNAL_DR_CR = {
+  DEBIT: 'debit',
+  CREDIT: 'credit',
+} as const;
+export type JournalDrCr = (typeof JOURNAL_DR_CR)[keyof typeof JOURNAL_DR_CR];
+
 export const CASH_LEDGER_ERRORS = {
   INVALID_AMOUNT: 'مبلغ الحركة يجب أن يكون أكبر من صفر',
   BANK_TRANSFER_REQUIRES_PROOF: 'تحويل بنكي يتطلب رقم عملية وصورة إشعار',
@@ -86,6 +92,14 @@ export interface ReceiptInput
     | 'invoiceNumber'
   > {
   exchangeRate: number;
+}
+
+export interface JournalLine {
+  account: LedgerAccount;
+  drCr: JournalDrCr;
+  amountUsd: number;
+  memoAr: string;
+  memoEn: string;
 }
 
 function isNonEmptyString(value: unknown): value is string {
@@ -176,6 +190,58 @@ export function createCashMovement(input: NewCashMovementInput): CashMovement {
   if (input.settledAt !== undefined) movement.settledAt = input.settledAt;
   if (input.sourceId !== undefined) movement.sourceId = input.sourceId;
   return movement;
+}
+
+export function movementUsdAmount(movement: CashMovement): number {
+  return movement.amount / movement.exchangeRate;
+}
+
+export function computeAccountBalances(
+  movements: readonly CashMovement[],
+): Record<LedgerAccount, number> {
+  const balances: Record<LedgerAccount, number> = {
+    [LEDGER_ACCOUNTS.SAFE]: 0,
+    [LEDGER_ACCOUNTS.BANK]: 0,
+    [LEDGER_ACCOUNTS.CUSTOMER]: 0,
+    [LEDGER_ACCOUNTS.SUPPLIER]: 0,
+    [LEDGER_ACCOUNTS.OWNER_EQUITY]: 0,
+    [LEDGER_ACCOUNTS.INVENTORY]: 0,
+  };
+  for (const movement of movements) {
+    balances[movement.fromAccount] -= movement.amount;
+    balances[movement.toAccount] += movement.amount;
+  }
+  return balances;
+}
+
+export function buildJournalLines(movement: CashMovement): JournalLine[] {
+  const amountUsd = movementUsdAmount(movement);
+  return [
+    {
+      account: movement.toAccount,
+      drCr: JOURNAL_DR_CR.DEBIT,
+      amountUsd,
+      memoAr: movement.descriptionAr,
+      memoEn: movement.descriptionEn,
+    },
+    {
+      account: movement.fromAccount,
+      drCr: JOURNAL_DR_CR.CREDIT,
+      amountUsd,
+      memoAr: movement.descriptionAr,
+      memoEn: movement.descriptionEn,
+    },
+  ];
+}
+
+export function assertSufficientBalance(
+  balances: Record<LedgerAccount, number>,
+  fromAccount: LedgerAccount,
+  amount: number,
+): void {
+  if (balances[fromAccount] < amount) {
+    throw new Error(CASH_LEDGER_ERRORS.INSUFFICIENT_SOURCE_BALANCE);
+  }
 }
 
 export function normalizeCashLedgerState(value: unknown): CashMovement[] {
