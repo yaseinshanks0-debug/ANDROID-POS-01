@@ -189,6 +189,7 @@ export interface POSContextType {
 
   // Phase 11: Workspace Mode, Company Isolation, Onboarding & Branch Management
   workspaceMode: WorkspaceMode;
+  currentCompanyId: string;
   currentCompany: CompanyProfile;
   companies: CompanyProfile[];
   branches: BranchRecord[];
@@ -1745,6 +1746,7 @@ export const POSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       persistStatus,
       retryLocalPersistence,
       workspaceMode,
+      currentCompanyId,
       currentCompany,
       companies,
       branches,
@@ -1890,6 +1892,7 @@ export const POSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       persistStatus,
       retryLocalPersistence,
       workspaceMode,
+      currentCompanyId,
       currentCompany,
       companies,
       branches,

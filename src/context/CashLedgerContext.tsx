@@ -31,9 +31,6 @@ export interface CashLedgerContextValue {
 
 export const CashLedgerContext = createContext<CashLedgerContextValue | null>(null);
 
-// POSContext supplies currentCompanyId at runtime but omits it from POSContextType.
-type PosScope = ReturnType<typeof usePOS> & { currentCompanyId?: string };
-
 interface CashLedgerScopeProviderProps {
   children: ReactNode;
   workspaceMode: WorkspaceMode;
@@ -118,9 +115,7 @@ function CashLedgerScopeProvider({
 }
 
 export function CashLedgerProvider({ children }: { children: ReactNode }) {
-  const pos: PosScope = usePOS();
-  const { workspaceMode } = pos;
-  const runtimeCompanyId = pos.currentCompanyId;
+  const { workspaceMode, currentCompanyId: runtimeCompanyId } = usePOS();
   const currentCompanyId =
     runtimeCompanyId && runtimeCompanyId.trim().length > 0
       ? runtimeCompanyId

@@ -16,30 +16,58 @@ import type {
   NewCashMovementInput,
   ReceiptInput,
 } from '../../lib/cash-ledger';
-import type { StockMovement } from '../../lib/types';
-
-// POSContext supplies currentCompanyId at runtime but omits it from POSContextType.
-type PosScope = ReturnType<typeof usePOS> & { currentCompanyId?: string };
+import type { ExchangeRateHistoryEntry, StockMovement } from '../../lib/types';
 
 // Matches the fail-safe sentinel used by CashLedgerProvider; never persist an empty scope.
 const UNSCOPED_COMPANY_ID = 'comp-unscoped';
 
-function receiptExchangeRate(
-  currency: string | undefined,
-  baseCurrency: string,
+function rateAt(
+  timestamp: string,
+  code: string,
+  history: readonly ExchangeRateHistoryEntry[],
   rates: Record<string, number>
 ): number {
-  const basePerUsd = rates.USD;
-  if (!Number.isFinite(basePerUsd) || basePerUsd <= 0) return Number.NaN;
+  const laterChanges = history
+    .filter(
+      (entry) =>
+        entry.currency.trim().toUpperCase() === code &&
+        entry.timestamp > timestamp
+    )
+    .sort((a, b) =>
+      a.timestamp < b.timestamp ? -1 : a.timestamp > b.timestamp ? 1 : 0
+    );
+  const rate =
+    laterChanges.length > 0 ? laterChanges[0].previousRate : rates[code];
+  return Number.isFinite(rate) && rate > 0 ? rate : Number.NaN;
+}
+
+/**
+ * Reconstructs the rate in effect on the receipt day from the current rate and
+ * the earliest later dated change; never substitutes an invented fallback.
+ */
+export function receiptExchangeRateAt(
+  timestamp: string,
+  currency: string | undefined,
+  baseCurrency: string,
+  history: readonly ExchangeRateHistoryEntry[],
+  rates: Record<string, number>
+): number {
   const code = (currency ?? baseCurrency).trim().toUpperCase();
-  const unitsPerBase = code === baseCurrency.trim().toUpperCase() ? 1 : rates[code];
-  if (!Number.isFinite(unitsPerBase) || unitsPerBase <= 0) return Number.NaN;
-  return basePerUsd / unitsPerBase;
+  const usdRate = rateAt(timestamp, 'USD', history, rates);
+  const currencyRate =
+    code === 'SDG' ? 1 : rateAt(timestamp, code, history, rates);
+  return Number.isFinite(usdRate) &&
+    usdRate > 0 &&
+    Number.isFinite(currencyRate) &&
+    currencyRate > 0
+    ? usdRate / currencyRate
+    : Number.NaN;
 }
 
 function toReceiptInputs(
   stockMovements: readonly StockMovement[],
   baseCurrency: string,
+  history: readonly ExchangeRateHistoryEntry[],
   rates: Record<string, number>
 ): ReceiptInput[] {
   return stockMovements.map((movement) => ({
@@ -51,11 +79,17 @@ function toReceiptInputs(
     currency: movement.currency,
     supplierName: movement.supplierName,
     invoiceNumber: movement.invoiceNumber,
-    exchangeRate: receiptExchangeRate(movement.currency, baseCurrency, rates),
+    exchangeRate: receiptExchangeRateAt(
+      movement.timestamp,
+      movement.currency,
+      baseCurrency,
+      history,
+      rates
+    ),
   }));
 }
 
-function scopeMovement(
+export function scopeMovement(
   movement: CashMovement,
   companyId: string,
   createdBy: string
@@ -70,21 +104,33 @@ function scopeMovement(
  * never on ledger movements — while sourceId keeps repeated syncs idempotent.
  */
 export function useLedgerSync(): void {
-  const pos: PosScope = usePOS();
-  const { transactions, stockMovements, exchangeRates, settings, currentUser } = pos;
+  const {
+    transactions,
+    stockMovements,
+    exchangeRates,
+    exchangeRateHistory,
+    settings,
+    currentUser,
+    currentCompanyId,
+  } = usePOS();
   const { recordMovements } = useCashLedger();
 
-  const runtimeCompanyId = pos.currentCompanyId;
   const companyId =
-    runtimeCompanyId && runtimeCompanyId.trim().length > 0
-      ? runtimeCompanyId
+    currentCompanyId && currentCompanyId.trim().length > 0
+      ? currentCompanyId
       : UNSCOPED_COMPANY_ID;
   const createdBy = currentUser.id;
   const baseCurrency = settings.currency;
 
   const receiptInputs = useMemo(
-    () => toReceiptInputs(stockMovements, baseCurrency, exchangeRates),
-    [stockMovements, baseCurrency, exchangeRates]
+    () =>
+      toReceiptInputs(
+        stockMovements,
+        baseCurrency,
+        exchangeRateHistory,
+        exchangeRates
+      ),
+    [stockMovements, baseCurrency, exchangeRateHistory, exchangeRates]
   );
 
   const derivedInputs = useMemo<NewCashMovementInput[]>(() => {
