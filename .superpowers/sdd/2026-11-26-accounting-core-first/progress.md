@@ -142,3 +142,10 @@ Global-constraint conflicts:
 - `loria` and `sgarh` were not opened or modified.
 - No QBPOS 11.0 rule was promoted from 2013 screenshots.
 - Manual UI checks remain pending: cash-flow operations, reports after a checkout sale in the same session (without visiting the cash tab) and bank proof handling.
+
+### Post-verification policy fix and APK refresh (2026-11-26)
+
+- The agreed `sdgPriceAdjustmentPolicy = 'proportional'` default was missing from the 10-task decomposition; it was added in a separate one-task plan and committed as `fbcc9e9` (`fix(settings): default SDG repricing to proportional`) with a new regression test. Fresh companies now start proportional; saved company settings still override the default. No repricing function, existing test, threshold or UI was changed.
+- Controller verification on final code: `npm run lint` exit 0, full `npm test` 345/345, clean tree, branch `qbpos-parity`, no push/PR.
+- APK rebuilt after that fix with the required JDK: `BUILD SUCCESSFUL in 49s`; byte size **38987506**; SHA-256 **`082E0A6DFE51BEAB8C86D3B5A8A62E44B202F035CA663A12A6086C91F4962B94`**. This supersedes the earlier hash `4DD20E9D...` recorded above, which belonged to the pre-fix build.
+
