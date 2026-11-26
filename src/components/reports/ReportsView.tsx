@@ -4,7 +4,15 @@
  */
 
 import React, { useMemo, useState, useEffect } from 'react';
+import { useCashLedger } from '../../context/CashLedgerContext';
 import { usePOS } from '../../context/POSContext';
+import { LEDGER_ACCOUNTS } from '../../lib/cash-ledger';
+import {
+  buildCashStatement,
+  buildCapitalReport,
+  buildFxDifference,
+  buildPerformanceReport,
+} from '../../lib/cash-ledger-reports';
 import { getTranslation } from '../../lib/translations';
 import {
   formatCurrency,
@@ -53,6 +61,31 @@ import {
   Plus,
 } from 'lucide-react';
 
+/** All recorded movements are in scope; the builders apply the date filter. */
+const LEDGER_STATEMENT_PERIOD = {
+  FROM_ISO: '',
+  TO_ISO: '9999-12-31T23:59:59.999Z',
+} as const;
+
+interface StatementAmountRowProps {
+  label: string;
+  value: string;
+  valueClassName?: string;
+}
+
+const StatementAmountRow: React.FC<StatementAmountRowProps> = ({
+  label,
+  value,
+  valueClassName = 'text-neutral-100',
+}) => (
+  <div className="flex items-center justify-between gap-3 py-1.5 border-b border-neutral-800/70 last:border-b-0">
+    <span className="text-[11px] font-semibold text-neutral-400">{label}</span>
+    <span dir="ltr" className={`font-mono text-xs font-bold tabular-nums ${valueClassName}`}>
+      {value}
+    </span>
+  </div>
+);
+
 export const ReportsView: React.FC = () => {
   const {
     transactions,
@@ -67,6 +100,7 @@ export const ReportsView: React.FC = () => {
     unmetDemandRequests,
     openUnmetDemandModal,
   } = usePOS();
+  const { movements: ledgerMovements } = useCashLedger();
   const t = getTranslation(settings.language);
   const isAr = settings.language === 'ar';
 
@@ -329,6 +363,44 @@ export const ReportsView: React.FC = () => {
   const maxProductUnits = useMemo(() => {
     return Math.max(1, ...analytics.productReports.map((p) => p.unitsSold));
   }, [analytics.productReports]);
+
+  // exchangeRates['USD'] is SDG per 1 USD. An absent/invalid rate disables the
+  // FX line entirely; no zero is invented and no historical sale is revalued.
+  const rawClosingRate = exchangeRates['USD'];
+  const closingRate =
+    typeof rawClosingRate === 'number' &&
+    Number.isFinite(rawClosingRate) &&
+    rawClosingRate > 0
+      ? rawClosingRate
+      : undefined;
+
+  const ledgerReports = useMemo(() => {
+    return {
+      safeStatement: buildCashStatement(
+        ledgerMovements,
+        LEDGER_ACCOUNTS.SAFE,
+        LEDGER_STATEMENT_PERIOD.FROM_ISO,
+        LEDGER_STATEMENT_PERIOD.TO_ISO
+      ),
+      bankStatement: buildCashStatement(
+        ledgerMovements,
+        LEDGER_ACCOUNTS.BANK,
+        LEDGER_STATEMENT_PERIOD.FROM_ISO,
+        LEDGER_STATEMENT_PERIOD.TO_ISO
+      ),
+      performance: buildPerformanceReport(ledgerMovements, closingRate),
+      fxDifferenceUsd:
+        closingRate === undefined
+          ? null
+          : buildFxDifference(ledgerMovements, closingRate),
+      capital: buildCapitalReport(ledgerMovements, closingRate ?? 0),
+    };
+  }, [ledgerMovements, closingRate]);
+
+  const baseCurrencyAmount = (amount: number): string =>
+    formatCurrency(amount, settings.currency, settings.language);
+  const usdAmount = (amount: number): string =>
+    formatCurrency(amount, 'USD', settings.language);
 
   return (
     <div className="flex-1 max-w-[1600px] mx-auto w-full p-3 sm:p-4 md:p-6 space-y-5 pb-24">
@@ -851,6 +923,219 @@ export const ReportsView: React.FC = () => {
             ? ` · ${freshness.excludedTransactionCount} عملية بيع خارج نافذة 30 يوماً`
             : ` · ${freshness.excludedTransactionCount} sales outside the 30-day window`)}
       </div>
+
+      {/* Accounting core statements: safe/bank cash, USD performance, FX and capital. */}
+      <AppCard
+        data-testid="accounting-core-statements-section"
+        dir={isAr ? 'rtl' : 'ltr'}
+        className="space-y-4 border-emerald-500/30 bg-neutral-900/95"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-neutral-800">
+          <div className="flex items-center gap-2">
+            <Banknote className="w-4 h-4 text-emerald-400" />
+            <h3 className="text-sm font-bold text-white">
+              {isAr
+                ? 'كشوفات الخزنة والبنك والأداء والنواة المحاسبية'
+                : 'Safe, Bank, Performance & Capital Statements'}
+            </h3>
+          </div>
+          <span className="text-[11px] text-neutral-400">
+            {isAr
+              ? `الفترة المحددة: كل الحركات المسجّلة · العملة الأساسية: ${settings.currency}`
+              : `Selected period: all recorded movements · Base currency: ${settings.currency}`}
+          </span>
+        </div>
+
+        {ledgerMovements.length === 0 ? (
+          <div
+            data-testid="accounting-core-statements-empty"
+            className="p-6 rounded-2xl bg-neutral-950/70 border border-dashed border-neutral-800 text-center text-xs sm:text-sm font-bold text-neutral-200"
+          >
+            {isAr
+              ? 'لا توجد حركات مسجّلة لهذه الشركة'
+              : 'No ledger movements recorded for this company'}
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <section
+              data-testid="accounting-core-cash-statement"
+              className="p-3.5 rounded-2xl bg-neutral-950/80 border border-neutral-800 space-y-2"
+            >
+              <h4 className="text-xs font-extrabold text-emerald-300 border-b border-neutral-800 pb-2">
+                {isAr ? 'كشف حركة الخزنة والبنك' : 'Safe & Bank Movement Statement'}
+              </h4>
+              <StatementAmountRow
+                label={isAr ? 'حركات الخزنة: عدد' : 'Safe movements: count'}
+                value={String(ledgerReports.safeStatement.movementCount)}
+              />
+              <StatementAmountRow
+                label={isAr ? 'حركات الخزنة: وارد' : 'Safe movements: in'}
+                value={baseCurrencyAmount(ledgerReports.safeStatement.totalIn)}
+              />
+              <StatementAmountRow
+                label={isAr ? 'حركات الخزنة: صادر' : 'Safe movements: out'}
+                value={baseCurrencyAmount(ledgerReports.safeStatement.totalOut)}
+              />
+              <StatementAmountRow
+                label={
+                  isAr
+                    ? 'الخزنة — صافي الحركة في الفترة المحددة (ليس رصيد حساب)'
+                    : 'Safe — net movement for the selected period (not an account balance)'
+                }
+                value={baseCurrencyAmount(ledgerReports.safeStatement.closingBalance)}
+                valueClassName="text-emerald-400"
+              />
+              <div className="h-px bg-neutral-800 my-1" />
+              <StatementAmountRow
+                label={isAr ? 'حركات البنك: عدد' : 'Bank movements: count'}
+                value={String(ledgerReports.bankStatement.movementCount)}
+              />
+              <StatementAmountRow
+                label={isAr ? 'حركات البنك: وارد' : 'Bank movements: in'}
+                value={baseCurrencyAmount(ledgerReports.bankStatement.totalIn)}
+              />
+              <StatementAmountRow
+                label={isAr ? 'حركات البنك: صادر' : 'Bank movements: out'}
+                value={baseCurrencyAmount(ledgerReports.bankStatement.totalOut)}
+              />
+              <StatementAmountRow
+                label={
+                  isAr
+                    ? 'البنك — صافي الحركة في الفترة المحددة (ليس رصيد حساب)'
+                    : 'Bank — net movement for the selected period (not an account balance)'
+                }
+                value={baseCurrencyAmount(ledgerReports.bankStatement.closingBalance)}
+                valueClassName="text-emerald-400"
+              />
+            </section>
+
+            <section
+              data-testid="accounting-core-performance-report"
+              className="p-3.5 rounded-2xl bg-neutral-950/80 border border-neutral-800 space-y-2"
+            >
+              <h4 className="text-xs font-extrabold text-amber-300 border-b border-neutral-800 pb-2">
+                {isAr
+                  ? 'قائمة الأداء بالدولار (بأسعار يوم كل حركة)'
+                  : 'USD Performance Report (at each movement\'s stored rate)'}
+              </h4>
+              <StatementAmountRow
+                label={isAr ? 'الإيراد' : 'Revenue'}
+                value={usdAmount(ledgerReports.performance.revenueUsd)}
+                valueClassName="text-emerald-400"
+              />
+              <StatementAmountRow
+                label={isAr ? 'تكلفة البضاعة' : 'Cost of goods'}
+                value={usdAmount(ledgerReports.performance.cogsUsd)}
+              />
+              <StatementAmountRow
+                label={isAr ? 'المصروفات التشغيلية' : 'Operating expenses'}
+                value={usdAmount(ledgerReports.performance.operatingExpensesUsd)}
+              />
+              <StatementAmountRow
+                label={isAr ? 'الربح التشغيلي' : 'Operating profit'}
+                value={usdAmount(ledgerReports.performance.operatingProfitUsd)}
+              />
+              <StatementAmountRow
+                label={isAr ? 'صافي الربح' : 'Net profit'}
+                value={usdAmount(ledgerReports.performance.netProfitUsd)}
+                valueClassName="text-amber-400"
+              />
+              {ledgerReports.performance.excludedWithoutRate > 0 && (
+                <p
+                  data-testid="accounting-core-missing-rate-warning"
+                  className="text-[11px] font-bold text-rose-300 flex items-start gap-1.5"
+                >
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                  <span>
+                    {isAr
+                      ? 'العملة غير مسجّلة لهذه العمليات'
+                      : 'Currency is not recorded for these movements'}
+                    {!isAr && ` (${ledgerReports.performance.excludedWithoutRate})`}
+                  </span>
+                </p>
+              )}
+            </section>
+
+            <section
+              data-testid="accounting-core-fx-difference"
+              className="p-3.5 rounded-2xl bg-neutral-950/80 border border-neutral-800 space-y-2"
+            >
+              <h4 className="text-xs font-extrabold text-sky-300 border-b border-neutral-800 pb-2 flex items-center gap-2">
+                <ArrowRightLeft className="w-3.5 h-3.5" />
+                {isAr ? 'فرق الصرف (بند مستقل)' : 'FX Difference (separate line)'}
+              </h4>
+              {ledgerReports.fxDifferenceUsd === null ? (
+                <p
+                  data-testid="accounting-core-closing-rate-warning"
+                  className="text-[11px] font-bold text-rose-300 flex items-start gap-1.5"
+                >
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                  <span>
+                    {isAr
+                      ? 'سعر الصرف الختامي (USD) غير مسجّل أو غير صالح؛ تم تخطي حساب فرق الصرف'
+                      : 'Closing USD rate is missing or invalid; FX difference calculation was skipped'}
+                  </span>
+                </p>
+              ) : (
+                <StatementAmountRow
+                  label={
+                    isAr
+                      ? 'فرق الصرف عند سعر الإقفال — لا يدخل هامش البيع'
+                      : 'FX difference at the closing rate — excluded from sale margin'
+                  }
+                  value={usdAmount(ledgerReports.fxDifferenceUsd)}
+                  valueClassName="text-sky-300"
+                />
+              )}
+              <p className="text-[10px] text-neutral-500">
+                {isAr
+                  ? 'المبيعات السابقة محسوبة بسعر يوم الحركة، ولا تُعاد تقويمها بسعر الإقفال.'
+                  : 'Historical sales keep their stored rate and are never revalued at the closing rate.'}
+              </p>
+            </section>
+
+            <section
+              data-testid="accounting-core-capital-report"
+              className="p-3.5 rounded-2xl bg-neutral-950/80 border border-neutral-800 space-y-2"
+            >
+              <h4 className="text-xs font-extrabold text-violet-300 border-b border-neutral-800 pb-2 flex items-center gap-2">
+                <Coins className="w-3.5 h-3.5" />
+                {isAr ? 'رأس المال' : 'Capital Report'}
+              </h4>
+              <StatementAmountRow
+                label={isAr ? 'رأس المال الافتتاحي' : 'Opening capital'}
+                value={usdAmount(ledgerReports.capital.openingCapitalUsd)}
+              />
+              <StatementAmountRow
+                label={isAr ? 'سحوبات المالك' : 'Owner draws'}
+                value={usdAmount(ledgerReports.capital.ownerDrawsUsd)}
+              />
+              <StatementAmountRow
+                label={isAr ? 'الربح المحتجز' : 'Retained profit'}
+                value={usdAmount(ledgerReports.capital.retainedProfitUsd)}
+              />
+              <StatementAmountRow
+                label={isAr ? 'رأس المال الختامي' : 'Closing capital'}
+                value={usdAmount(ledgerReports.capital.closingCapitalUsd)}
+                valueClassName="text-violet-300"
+              />
+              {ledgerReports.fxDifferenceUsd === null ? (
+                <p className="text-[10px] font-bold text-rose-300">
+                  {isAr
+                    ? 'عرض رأس المال بسعر اليوم غير متاح لغياب سعر صرف صالح'
+                    : 'Today-rate capital view unavailable because the closing rate is invalid'}
+                </p>
+              ) : (
+                <StatementAmountRow
+                  label={isAr ? 'رأس المال بالعملة الأساسية (بسعر اليوم)' : 'Capital in base currency (at today\'s rate)'}
+                  value={baseCurrencyAmount(ledgerReports.capital.closingCapitalSdgAtToday)}
+                  valueClassName="text-violet-300"
+                />
+              )}
+            </section>
+          </div>
+        )}
+      </AppCard>
 
       {reportViewMode === 'bi_suite' ? (
         <BusinessIntelligenceDashboard />
