@@ -71,3 +71,9 @@ test('buildCashStatement filters by date range', () => {
   const statement = buildCashStatement([old, current], SAFE, '2026-11-01T00:00:00.000Z', '2026-11-30T00:00:00.000Z');
   assert.equal(statement.movementCount, 1);
 });
+
+test('a depreciation is a negative FX loss that lowers net profit', () => {
+  const sale = createCashMovement({ ...baseInput(), kind: SALE_CASH, amount: 100000, exchangeRate: 400 });
+  assert.equal(buildFxDifference([sale], 500), -50);
+  assert.equal(buildPerformanceReport([sale], 500).netProfitUsd, 200);
+});

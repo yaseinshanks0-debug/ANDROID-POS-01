@@ -10,6 +10,7 @@ import type {
 } from './cash-ledger';
 import {
   CASH_MOVEMENT_KINDS,
+  LEDGER_ACCOUNTS,
   movementUsdAmount,
 } from './cash-ledger';
 
@@ -70,6 +71,28 @@ function hasUsableRate(rate: number): boolean {
   return Number.isFinite(rate) && rate > 0;
 }
 
+/** Only these accounts carry an SDG monetary position that is revalued. */
+const MONETARY_ACCOUNT_FLAGS: Record<LedgerAccount, boolean> = {
+  [LEDGER_ACCOUNTS.SAFE]: true,
+  [LEDGER_ACCOUNTS.BANK]: true,
+  [LEDGER_ACCOUNTS.CUSTOMER]: true,
+  [LEDGER_ACCOUNTS.SUPPLIER]: true,
+  [LEDGER_ACCOUNTS.OWNER_EQUITY]: false,
+  [LEDGER_ACCOUNTS.INVENTORY]: false,
+};
+
+/**
+ * Signed SDG position change: +amount into a monetary destination, -amount out
+ * of a monetary source, 0 when neither side is monetary. A monetary destination
+ * takes precedence when both sides are monetary, so a cash sale (CUSTOMER to
+ * SAFE) is revalued as the cash inflow, per the ruling on spec decision #4.
+ */
+function signedMonetarySdgAmount(movement: CashMovement): number {
+  if (MONETARY_ACCOUNT_FLAGS[movement.toAccount]) return movement.amount;
+  if (MONETARY_ACCOUNT_FLAGS[movement.fromAccount]) return -movement.amount;
+  return 0;
+}
+
 export function buildCashStatement(
   movements: readonly CashMovement[],
   account: LedgerAccount,
@@ -103,9 +126,10 @@ export function buildCashStatement(
 }
 
 /**
- * Revalues the SDG balance changes at the closing rate. Historical USD figures
- * stay at each movement's own rate; this line is reported separately and never
- * enters the sale margin.
+ * Signed revaluation gain/loss of the net SDG monetary position: the USD value
+ * at the closing rate minus the USD value at each movement's stored rate.
+ * Historical USD figures stay at their stored rates; this line is reported
+ * separately and never enters the sale margin.
  */
 export function buildFxDifference(
   movements: readonly CashMovement[],
@@ -116,7 +140,10 @@ export function buildFxDifference(
   let differenceUsd = 0;
   for (const movement of movements) {
     if (!hasUsableRate(movement.exchangeRate)) continue;
-    differenceUsd += movementUsdAmount(movement) - movement.amount / closingRate;
+    const signedSdgAmount = signedMonetarySdgAmount(movement);
+    if (signedSdgAmount === 0) continue;
+    differenceUsd +=
+      signedSdgAmount / closingRate - signedSdgAmount / movement.exchangeRate;
   }
   return differenceUsd;
 }
