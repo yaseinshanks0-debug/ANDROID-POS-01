@@ -122,7 +122,7 @@ Expected: PASS (6/6).
 - [ ] **Step 5: Run the full checks**
 
 Run: `npm run lint` ثم `npm test`
-Expected: lint exit 0؛ tests 350/350 (345 القائمة + 6 الجديدة بحسب عدّاد node:test). أي فشل benchmark زمني منفرد يُعاد تشغيله ولا تُعدَّل العتبة. **يجب ألا يفشل `apk-exe-packaging-integrity.test.ts`.**
+Expected: lint exit 0؛ tests 351/351 (345 القائمة + 6 الجديدة بحسب عدّاد node:test). أي فشل benchmark زمني منفرد يُعاد تشغيله ولا تُعدَّل العتبة. **يجب ألا يفشل `apk-exe-packaging-integrity.test.ts`.**
 
 - [ ] **Step 6: Clean and commit**
 
