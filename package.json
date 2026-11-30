@@ -24,7 +24,8 @@
     "server:bundle": "esbuild server.ts --bundle --platform=node --format=cjs --outfile=dist-server/server.cjs --external:vite --external:pg-native",
     "exe:stage-ui": "node -e \"const fs=require('node:fs');fs.rmSync('electron/www',{recursive:true,force:true});fs.cpSync('dist','electron/www',{recursive:true});\"",
     "win:prepare": "npm run verify:rolldown && npm run lint && npm test && npm run build && npm run server:bundle && npm run exe:stage-ui",
-    "exe:build": "npm run verify:rolldown && npm run build && npm run server:bundle && npm run exe:stage-ui && npx electron-builder --win --x64 --config electron-builder.json --publish never"
+    "exe:build": "npm run verify:rolldown && npm run build && npm run server:bundle && npm run exe:stage-ui && npx electron-builder --win --x64 --config electron-builder.json --publish never",
+    "win:build-local": "npm run win:prepare && npm install --no-save --legacy-peer-deps --no-audit --no-fund electron@33.4.0 electron-builder@25.1.8 && npx electron-builder --win --x64 --config electron-builder.json --publish never"
   },
   "dependencies": {
     "@capacitor-community/sqlite": "^8.1.1",
