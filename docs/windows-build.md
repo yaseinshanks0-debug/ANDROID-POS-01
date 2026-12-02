@@ -39,7 +39,7 @@ Get-ChildItem release-exe\*.exe | Select-Object Name,Length
 
 - مجلد `release-exe/` مستبعد من Git عبر `.gitignore`؛ ملفات `.exe` والواجهة المجمّعة والخادم المجمّع لا تُلتزم في المستودع.
 - حزما `electron@33.4.0` و`electron-builder@25.1.8` يُثبّتان بـ`--no-save` فقط، لذلك يبقى `package.json` خالياً منهما ولا يتغير سجل الحزم المثبّتة الدائم.
-- **إصلاح حاسم:** لأن `npm test` يلوّث `.data/*.json`، يجب استعادتها (`git checkout -- .data`) بعد الاختبارات وقبل `npm run build`/electron-builder. تم إعادة البناء النظيف بهذا الترتيب، وتحققتُ من تطابق `seed-data` داخل الحزمة مع `.data` النظيف.
+- **إصلاح حاسم:** لأن `npm test` يلوّث `.data/*.json`، يستعيد سكربت `win:build-local` الملفات عبر `git checkout -- .data` بعد انتهاء `win:prepare` (الذي يشمل الاختبارات والبناء) وقبل electron-builder، أي عند النقطة التي ينسخ فيها electron-builder البيانات إلى `seed-data`. تم إعادة البناء النظيف بهذا الترتيب، وتحققتُ من تطابق `seed-data` داخل الحزمة مع `.data` النظيف.
 - في هذه البيئة تعذّر استخراج أرشيف `winCodeSign-2.6.0` بسبب غياب صلاحية إنشاء روابط رمزية؛ تم تجهيز مجلد الكاش `winCodeSign-2.6.0` من ملفات مستخرجة سليمة، ثم أُعيد تشغيل خطوة التعبئة وحدها:
 
   ```powershell
