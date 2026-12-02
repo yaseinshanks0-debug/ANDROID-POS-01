@@ -921,6 +921,40 @@ export function mergeAndDeduplicateCategories(
 }
 
 /**
+ * Plans a category deletion without ever deleting products.
+ * A category is only deletable when no product references it; otherwise the caller
+ * must move/delete those products first. Returns the remaining saved categories.
+ */
+export interface CategoryDeletionPlan {
+  allowed: boolean;
+  usageCount: number;
+  nextCategories: string[];
+}
+
+export function planCategoryDeletion(
+  productCategories: Array<string | undefined | null>,
+  savedCategories?: Array<string | { name?: string; nameAr?: string } | undefined | null>,
+  categoryName?: string
+): CategoryDeletionPlan {
+  const target = normalizeCategorySearchText(String(categoryName || ''));
+  const savedList = mergeAndDeduplicateCategories([], savedCategories);
+
+  if (!target) {
+    return { allowed: false, usageCount: 0, nextCategories: savedList };
+  }
+
+  const usageCount = (Array.isArray(productCategories) ? productCategories : []).filter(
+    (cat) => normalizeCategorySearchText(String(cat || '')) === target
+  ).length;
+
+  const nextCategories = savedList.filter(
+    (cat) => normalizeCategorySearchText(cat) !== target
+  );
+
+  return { allowed: usageCount === 0, usageCount, nextCategories };
+}
+
+/**
  * Filters categories by any single character, substring, or multi-word query (Arabic & English).
  * Ranks exact matches first, then prefix matches, then substring matches.
  */

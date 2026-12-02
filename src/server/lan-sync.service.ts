@@ -10,6 +10,7 @@ import fs from 'fs';
 import path from 'path';
 import { getDataDir } from './runtime-paths.ts';
 import { validateServerTransactionsBatch } from '../lib/pos-calculations.ts';
+import { normalizeCategorySearchText } from '../lib/inventory-rules.ts';
 import type {
   ActiveUserSession,
   AppSettings,
@@ -108,6 +109,10 @@ export interface CompanyLiveSyncSnapshot {
   users?: POSUser[];
   activeSessions?: ActiveUserSession[];
   categories?: Record<string, unknown>[];
+  deletedProductIds?: string[];
+  deletedCustomerIds?: string[];
+  deletedCategoryNames?: string[];
+  revivedCategoryNames?: string[];
   settings?: Partial<AppSettings>;
 }
 
@@ -116,12 +121,7 @@ export interface LanSyncIncomingPayload extends CompanyLiveSyncSnapshot {
   deviceId?: string;
   deviceName?: string;
   replaceProductsCatalog?: boolean;
-  deletedProductIds?: string[];
-  deletedCustomerIds?: string[];
-  snapshot?: CompanyLiveSyncSnapshot & {
-    deletedProductIds?: string[];
-    deletedCustomerIds?: string[];
-  };
+  snapshot?: CompanyLiveSyncSnapshot;
 }
 
 export interface CompanyLiveSyncState {
@@ -132,6 +132,7 @@ export interface CompanyLiveSyncState {
   lastUpdatedByDeviceName: string;
   deletedProductIds: string[];
   deletedCustomerIds: string[];
+  deletedCategoryNames?: string[];
   companyProfile?: CompanyProfile;
   products: ScopedProduct[];
   transactions: ScopedTransaction[];
@@ -420,6 +421,24 @@ function mergeRecordsById<T extends object>(
   return Array.from(map.values());
 }
 
+function normalizeCategoryNameKey(value: unknown): string {
+  return normalizeCategorySearchText(String(value ?? ''));
+}
+
+function getCategoryName(item: Record<string, unknown> | undefined): string {
+  if (!item || typeof item !== 'object') return '';
+  return String(item.name || item.nameAr || item.id || '').trim();
+}
+
+function isCategoryForCompany(
+  item: Record<string, unknown> | undefined,
+  companyId: string
+): boolean {
+  if (!item || typeof item !== 'object') return false;
+  const ownerCompanyId = typeof item.companyId === 'string' ? item.companyId.trim() : '';
+  return !ownerCompanyId || ownerCompanyId === companyId;
+}
+
 export function mergeCompanyLiveSnapshot(
   current: CompanyLiveSyncState | undefined,
   incomingRaw: LanSyncIncomingPayload,
@@ -441,6 +460,12 @@ export function mergeCompanyLiveSnapshot(
     current?.snapshot && typeof current.snapshot === 'object'
       ? { ...current, ...current.snapshot }
       : current || ({} as Partial<CompanyLiveSyncState>);
+
+  const resolvedCompanyId =
+    deviceMeta?.companyId ||
+    incomingRaw?.companyId ||
+    current?.companyId ||
+    'comp-clean-store';
 
   const incomingDeletedProdIds: string[] = Array.isArray(incomingRaw?.deletedProductIds)
     ? incomingRaw.deletedProductIds
@@ -465,13 +490,35 @@ export function mergeCompanyLiveSnapshot(
   const deletedProdSet = new Set(deletedProductIds);
   const deletedCustSet = new Set(deletedCustomerIds);
 
-  if (Array.isArray(incSnap.products)) {
-    for (const p of incSnap.products) {
-      if (p?.id && deletedProdSet.has(p.id) && !incomingDeletedProdIds.includes(p.id)) {
-        deletedProdSet.delete(p.id);
-      }
-    }
+  const incomingDeletedCatNames: string[] = Array.isArray(incomingRaw?.deletedCategoryNames)
+    ? incomingRaw.deletedCategoryNames
+    : Array.isArray(incSnap?.deletedCategoryNames)
+    ? incSnap.deletedCategoryNames
+    : [];
+
+  const incomingRevivedCatNames: string[] = Array.isArray(incomingRaw?.revivedCategoryNames)
+    ? incomingRaw.revivedCategoryNames
+    : Array.isArray(incSnap?.revivedCategoryNames)
+    ? incSnap.revivedCategoryNames
+    : [];
+
+  // Category tombstones are unioned so a stale peer cannot resurrect a category
+  // the user already deleted. Only an explicit revive removes a tombstone.
+  const deletedCategoryNameMap = new Map<string, string>();
+  for (const name of current?.deletedCategoryNames || []) {
+    const key = normalizeCategoryNameKey(name);
+    if (key && !deletedCategoryNameMap.has(key)) deletedCategoryNameMap.set(key, String(name).trim());
   }
+  for (const name of incomingDeletedCatNames) {
+    const key = normalizeCategoryNameKey(name);
+    if (key && !deletedCategoryNameMap.has(key)) deletedCategoryNameMap.set(key, String(name).trim());
+  }
+  for (const name of incomingRevivedCatNames) {
+    const key = normalizeCategoryNameKey(name);
+    if (key) deletedCategoryNameMap.delete(key);
+  }
+  const deletedCategoryNames = Array.from(deletedCategoryNameMap.values()).slice(-500);
+  const deletedCategoryKeySet = new Set(deletedCategoryNameMap.keys());
 
   const mergedProducts = Array.isArray(incSnap.products)
     ? incomingRaw?.replaceProductsCatalog
@@ -555,16 +602,23 @@ export function mergeCompanyLiveSnapshot(
     ? mergeRecordsById(prevSnap.activeSessions || [], incSnap.activeSessions, 'sessionId')
     : prevSnap.activeSessions || [];
 
-  const mergedCategories = Array.isArray(incSnap.categories)
-    ? mergeRecordsById(prevSnap.categories || [], incSnap.categories, 'name')
-    : prevSnap.categories || [];
+  const categoryCandidates: Record<string, unknown>[] = [
+    ...(Array.isArray(prevSnap.categories) ? prevSnap.categories : []),
+    ...(Array.isArray(incSnap.categories) ? incSnap.categories : []),
+  ];
+  const mergedCategoryMap = new Map<string, Record<string, unknown>>();
+  for (const category of categoryCandidates) {
+    if (!isCategoryForCompany(category, resolvedCompanyId)) continue;
+    const key = normalizeCategoryNameKey(getCategoryName(category));
+    if (!key || deletedCategoryKeySet.has(key)) continue;
+    mergedCategoryMap.set(key, category);
+  }
+  const mergedCategories = Array.from(mergedCategoryMap.values());
 
   const mergedSettings = incSnap.settings
     ? { ...(prevSnap.settings || {}), ...incSnap.settings }
     : prevSnap.settings;
 
-  const resolvedCompanyId =
-    deviceMeta?.companyId || incomingRaw?.companyId || current?.companyId || 'comp-clean-store';
   const resolvedDeviceId =
     deviceMeta?.deviceId || incomingRaw?.deviceId || current?.lastUpdatedByDeviceId || 'dev-peer';
   const resolvedDeviceName =
@@ -596,6 +650,7 @@ export function mergeCompanyLiveSnapshot(
     lastUpdatedByDeviceName: resolvedDeviceName,
     deletedProductIds: Array.from(deletedProdSet),
     deletedCustomerIds: Array.from(deletedCustSet),
+    deletedCategoryNames,
     ...coreSnapshot,
     snapshot: coreSnapshot,
   };

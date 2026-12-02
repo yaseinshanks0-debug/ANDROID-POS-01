@@ -33,7 +33,14 @@ import {
   normalizeCategorySearchText,
   mergeAndDeduplicateCategories,
   filterCategoriesByQuery,
+  planCategoryDeletion,
 } from '../../lib/inventory-rules';
+import {
+  markCategoryDeleted,
+  readSavedCategoryNames,
+  reviveCategoryName,
+  writeSavedCategoryNames,
+} from '../../context/pos-storage-helpers';
 import {
   decodeBarcodeFromImageFile,
   decodeBarcodeFromImageFileWithDiagnostics,
@@ -150,37 +157,15 @@ export const ProductsView: React.FC = () => {
   const [isCategoryDropdownOpen, setIsCategoryDropdownOpen] = useState(false);
   const [categorySearchQuery, setCategorySearchQuery] = useState('');
   const [newCategoryDraft, setNewCategoryDraft] = useState('');
-  const [savedCategories, setSavedCategories] = useState<string[]>(() => {
-    try {
-      const compId = currentCompany?.id || 'default';
-      const rawScoped = localStorage.getItem(`pos_categories__${compId}`);
-      const rawBase = localStorage.getItem('pos_categories');
-      const parsedScoped = rawScoped ? JSON.parse(rawScoped) : [];
-      const parsedBase = rawBase ? JSON.parse(rawBase) : [];
-      return mergeAndDeduplicateCategories([], [...(Array.isArray(parsedScoped) ? parsedScoped : []), ...(Array.isArray(parsedBase) ? parsedBase : [])]);
-    } catch {
-      return [];
-    }
-  });
+  const [savedCategories, setSavedCategories] = useState<string[]>(() =>
+    readSavedCategoryNames(currentCompany?.id || 'comp-default')
+  );
+  const [pendingCategoryDelete, setPendingCategoryDelete] = useState<string | null>(null);
+  const [categoryDeleteNotice, setCategoryDeleteNotice] = useState<string | null>(null);
 
   useEffect(() => {
     const refreshCategoriesFromStorage = () => {
-      try {
-        const compId = currentCompany?.id || 'default';
-        const rawScoped = localStorage.getItem(`pos_categories__${compId}`);
-        const rawBase = localStorage.getItem('pos_categories');
-        const parsedScoped = rawScoped ? JSON.parse(rawScoped) : [];
-        const parsedBase = rawBase ? JSON.parse(rawBase) : [];
-        setSavedCategories(
-          mergeAndDeduplicateCategories(
-            [],
-            [
-              ...(Array.isArray(parsedScoped) ? parsedScoped : []),
-              ...(Array.isArray(parsedBase) ? parsedBase : []),
-            ]
-          )
-        );
-      } catch {}
+      setSavedCategories(readSavedCategoryNames(currentCompany?.id || 'comp-default'));
     };
     window.addEventListener('pos:categories-updated', refreshCategoriesFromStorage);
     return () => window.removeEventListener('pos:categories-updated', refreshCategoriesFromStorage);
@@ -237,21 +222,11 @@ export const ProductsView: React.FC = () => {
     return [];
   }, [currencies, workspaceMode]);
 
-  // Reload saved categories if company changes
+  // Reload saved categories if company changes (never carry another company's list over)
   useEffect(() => {
-    try {
-      const compId = currentCompany?.id || 'default';
-      const rawScoped = localStorage.getItem(`pos_categories__${compId}`);
-      const rawBase = localStorage.getItem('pos_categories');
-      const parsedScoped = rawScoped ? JSON.parse(rawScoped) : [];
-      const parsedBase = rawBase ? JSON.parse(rawBase) : [];
-      setSavedCategories((prev) =>
-        mergeAndDeduplicateCategories(prev, [
-          ...(Array.isArray(parsedScoped) ? parsedScoped : []),
-          ...(Array.isArray(parsedBase) ? parsedBase : []),
-        ])
-      );
-    } catch {}
+    setSavedCategories(readSavedCategoryNames(currentCompany?.id || 'comp-default'));
+    setPendingCategoryDelete(null);
+    setCategoryDeleteNotice(null);
   }, [currentCompany?.id]);
 
   // Close category dropdown when clicking outside
@@ -297,24 +272,81 @@ export const ProductsView: React.FC = () => {
   const persistCategoryName = (rawName: string): string => {
     const clean = String(rawName || '').trim();
     if (!clean) return '';
+    const compId = currentCompany?.id || 'comp-default';
     const nextList = mergeAndDeduplicateCategories([clean, ...categories], savedCategories);
     setSavedCategories(nextList);
     try {
-      const compId = currentCompany?.id || 'default';
-      const structured = nextList.map((catName, idx) => ({
-        id: `cat-${idx + 1}-${catName.toLowerCase().replace(/[^a-z0-9\u0600-\u06FF]/g, '-')}`,
-        companyId: compId,
-        name: catName,
-        nameAr: catName,
-        slug: catName.toLowerCase().replace(/[^a-z0-9\u0600-\u06FF]/g, '-'),
-      }));
-      localStorage.setItem('pos_categories', JSON.stringify(structured));
-      localStorage.setItem(`pos_categories__${compId}`, JSON.stringify(structured));
+      writeSavedCategoryNames(compId, nextList);
+      // Re-adding a previously deleted category must clear its tombstone.
+      reviveCategoryName(compId, clean);
       setTimeout(() => {
         pushLiveLanSyncNow(`إضافة تصنيف: ${clean}`, `Added category: ${clean}`).catch(() => {});
       }, 80);
     } catch {}
     return clean;
+  };
+
+  const handleRequestCategoryDelete = (categoryName: string) => {
+    const plan = planCategoryDeletion(
+      products.map((product) => product.category),
+      savedCategories,
+      categoryName
+    );
+    if (!plan.allowed) {
+      setPendingCategoryDelete(null);
+      setCategoryDeleteNotice(
+        isAr
+          ? `لا يمكن حذف "${categoryName}" لأنه مستخدم بواسطة ${plan.usageCount} منتج. احذف هذه المنتجات أو انقلها إلى تصنيف آخر أولاً.`
+          : `Cannot delete "${categoryName}" because ${plan.usageCount} item(s) still use it. Delete or move those items first.`
+      );
+      return;
+    }
+    setCategoryDeleteNotice(null);
+    setPendingCategoryDelete(categoryName);
+  };
+
+  const handleConfirmCategoryDelete = () => {
+    if (!pendingCategoryDelete) return;
+    const categoryName = pendingCategoryDelete;
+    const plan = planCategoryDeletion(
+      products.map((product) => product.category),
+      savedCategories,
+      categoryName
+    );
+    if (!plan.allowed) {
+      setPendingCategoryDelete(null);
+      setCategoryDeleteNotice(
+        isAr
+          ? `لا يمكن حذف "${categoryName}" لأنه مستخدم بواسطة ${plan.usageCount} منتج.`
+          : `Cannot delete "${categoryName}" because ${plan.usageCount} item(s) still use it.`
+      );
+      return;
+    }
+
+    const compId = currentCompany?.id || 'comp-default';
+    setSavedCategories(plan.nextCategories);
+    try {
+      writeSavedCategoryNames(compId, plan.nextCategories);
+      markCategoryDeleted(compId, categoryName);
+      if (
+        normalizeCategorySearchText(formCategory) === normalizeCategorySearchText(categoryName)
+      ) {
+        setFormCategory('General');
+      }
+      setPendingCategoryDelete(null);
+      setCategoryDeleteNotice(null);
+      setCategorySearchQuery('');
+      setTimeout(() => {
+        pushLiveLanSyncNow(`حذف تصنيف: ${categoryName}`, `Deleted category: ${categoryName}`).catch(
+          () => {}
+        );
+      }, 80);
+    } catch {
+      setPendingCategoryDelete(null);
+      setCategoryDeleteNotice(
+        isAr ? 'تعذر حفظ حذف التصنيف.' : 'Could not save the category deletion.'
+      );
+    }
   };
 
   const handleSelectOrAddCategory = (rawName: string) => {
@@ -2807,29 +2839,46 @@ export const ProductsView: React.FC = () => {
                           const count =
                             categoryProductCounts[normalizeCategorySearchText(cat)] || 0;
                           return (
-                            <button
+                            <div
                               key={cat}
-                              type="button"
-                              data-testid={`category-option-${cat}`}
-                              onClick={() => handleSelectOrAddCategory(cat)}
-                              className={`w-full px-3 py-2.5 text-start text-xs flex items-center justify-between gap-2 transition-colors ${
-                                isSelected
-                                  ? 'bg-amber-500/15 text-amber-300 font-bold'
-                                  : 'text-neutral-200 hover:bg-neutral-800/80'
+                              className={`w-full px-2 py-1 text-xs flex items-center justify-between gap-1 transition-colors ${
+                                isSelected ? 'bg-amber-500/15' : 'hover:bg-neutral-800/60'
                               }`}
                             >
-                              <div className="flex items-center gap-2 min-w-0">
-                                {isSelected ? (
-                                  <Check className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                                ) : (
-                                  <Layers className="w-3.5 h-3.5 text-neutral-500 shrink-0" />
-                                )}
-                                <span className="truncate">{cat}</span>
-                              </div>
-                              <span className="px-1.5 py-0.5 rounded-md bg-neutral-800 text-[10px] font-mono text-neutral-400 shrink-0">
-                                {isAr ? `${count} منتج` : `${count} items`}
-                              </span>
-                            </button>
+                              <button
+                                type="button"
+                                data-testid={`category-option-${cat}`}
+                                onClick={() => handleSelectOrAddCategory(cat)}
+                                className={`flex-1 min-w-0 px-1.5 py-1.5 text-start flex items-center justify-between gap-2 rounded-lg ${
+                                  isSelected ? 'text-amber-300 font-bold' : 'text-neutral-200'
+                                }`}
+                              >
+                                <div className="flex items-center gap-2 min-w-0">
+                                  {isSelected ? (
+                                    <Check className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                                  ) : (
+                                    <Layers className="w-3.5 h-3.5 text-neutral-500 shrink-0" />
+                                  )}
+                                  <span className="truncate">{cat}</span>
+                                </div>
+                                <span className="px-1.5 py-0.5 rounded-md bg-neutral-800 text-[10px] font-mono text-neutral-400 shrink-0">
+                                  {isAr ? `${count} منتج` : `${count} items`}
+                                </span>
+                              </button>
+                              <button
+                                type="button"
+                                data-testid={`delete-category-${cat}`}
+                                aria-label={isAr ? `حذف تصنيف ${cat}` : `Delete category ${cat}`}
+                                title={isAr ? 'حذف التصنيف' : 'Delete category'}
+                                onClick={() => {
+                                  playTactileClick(settings.soundEnabled);
+                                  handleRequestCategoryDelete(cat);
+                                }}
+                                className="shrink-0 p-1.5 rounded-lg text-neutral-500 hover:text-rose-300 hover:bg-rose-950/60 transition-colors"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
                           );
                         })
                       ) : (
@@ -2840,6 +2889,47 @@ export const ProductsView: React.FC = () => {
                         </div>
                       )}
                     </div>
+
+                    {categoryDeleteNotice && (
+                      <div
+                        data-testid="category-delete-notice"
+                        className="mx-2 mb-1 px-2.5 py-2 rounded-xl bg-amber-950/70 border border-amber-700/60 text-[11px] text-amber-200 flex items-start gap-1.5"
+                      >
+                        <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
+                        <span>{categoryDeleteNotice}</span>
+                      </div>
+                    )}
+
+                    {pendingCategoryDelete && (
+                      <div
+                        data-testid="category-delete-confirm-bar"
+                        className="mx-2 mb-1 px-2.5 py-2 rounded-xl bg-rose-950/70 border border-rose-800/70 text-[11px] text-rose-100 flex flex-wrap items-center justify-between gap-2"
+                      >
+                        <span className="font-semibold">
+                          {isAr
+                            ? `حذف التصنيف "${pendingCategoryDelete}" نهائياً؟`
+                            : `Delete category "${pendingCategoryDelete}" permanently?`}
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            data-testid="confirm-category-delete-btn"
+                            onClick={handleConfirmCategoryDelete}
+                            className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-bold"
+                          >
+                            {isAr ? 'تأكيد الحذف' : 'Delete'}
+                          </button>
+                          <button
+                            type="button"
+                            data-testid="cancel-category-delete-btn"
+                            onClick={() => setPendingCategoryDelete(null)}
+                            className="px-2.5 py-1 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-[11px] font-semibold"
+                          >
+                            {isAr ? 'إلغاء' : 'Cancel'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
 
                     {/* Quick Add New Category Option when typing a non-existing category */}
                     {(() => {

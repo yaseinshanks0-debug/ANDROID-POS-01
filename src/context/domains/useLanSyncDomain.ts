@@ -29,10 +29,22 @@ import type {
   Transaction,
 } from '../../lib/types';
 import type { UnmetDemandRequestRecord } from '../../analytics/analytics.types';
-import { getCompanyStorageKey } from '../pos-storage-helpers';
+import {
+  readDeletedCategoryNames,
+  readRevivedCategoryNames,
+  readSavedCategoryNames,
+  writeDeletedCategoryNames,
+  writeDeletedProductIds,
+  writeSavedCategoryNames,
+} from '../pos-storage-helpers';
+import {
+  mergeAndDeduplicateCategories,
+  normalizeCategorySearchText,
+} from '../../lib/inventory-rules';
 
 export interface LanSyncCategoryObject {
   id?: string;
+  companyId?: string;
   name?: string;
   nameAr?: string;
   slug?: string;
@@ -53,6 +65,8 @@ export interface LanSyncRemoteStateSnapshot {
   revision?: number;
   deletedProductIds?: string[];
   deletedCustomerIds?: string[];
+  deletedCategoryNames?: string[];
+  revivedCategoryNames?: string[];
   products?: Product[];
   transactions?: Transaction[];
   expenses?: ExpenseRecord[];
@@ -169,10 +183,14 @@ export function useLanSyncDomain({
           lanSyncRevisionRef.current = incomingRev;
         }
 
-        const deletedProdSet = new Set<string>(
-          Array.isArray(remoteState.deletedProductIds) ? remoteState.deletedProductIds : []
-        );
+        // Local tombstones are authoritative too: if the server state has not yet
+        // recorded a deletion, a remote stale catalog must not resurrect the product.
+        const deletedProdSet = new Set<string>(deletedProductIdsRef.current);
+        for (const id of remoteState.deletedProductIds || []) {
+          if (id) deletedProdSet.add(id);
+        }
         deletedProdSet.forEach((id) => deletedProductIdsRef.current.add(id));
+        writeDeletedProductIds(currentCompany.id, Array.from(deletedProdSet));
 
         const deletedCustSet = new Set<string>(
           Array.isArray(remoteState.deletedCustomerIds) ? remoteState.deletedCustomerIds : []
@@ -340,33 +358,51 @@ export function useLanSyncDomain({
           });
         }
 
-        if (Array.isArray(remoteState.categories) && remoteState.categories.length > 0) {
+        const remoteDeletedCategoryNames = Array.isArray(remoteState.deletedCategoryNames)
+          ? remoteState.deletedCategoryNames
+          : [];
+        const remoteCategories = Array.isArray(remoteState.categories)
+          ? remoteState.categories
+          : null;
+
+        if (remoteCategories || remoteDeletedCategoryNames.length > 0) {
           try {
-            const catKey = getCompanyStorageKey('pos_categories', currentCompany.id);
-            const rawExisting =
-              localStorage.getItem(catKey) || localStorage.getItem('pos_categories');
-            const parsedCats: unknown = rawExisting ? JSON.parse(rawExisting) : [];
-            const existingCats: LanSyncCategoryEntry[] = Array.isArray(parsedCats)
-              ? (parsedCats as LanSyncCategoryEntry[])
-              : [];
-            const byName = new Map<string, LanSyncCategoryObject>();
-            for (const c of existingCats) {
-              const nameVal = typeof c === 'string' ? c : c?.name || c?.id || '';
-              const k = String(nameVal).trim().toLowerCase();
-              if (k) byName.set(k, typeof c === 'string' ? { id: k, name: c, nameAr: c } : c);
+            const deletedCategoryKeys = new Set<string>(
+              readDeletedCategoryNames(currentCompany.id).map((name) =>
+                normalizeCategorySearchText(name)
+              )
+            );
+            for (const name of remoteDeletedCategoryNames) {
+              deletedCategoryKeys.add(normalizeCategorySearchText(name));
             }
-            for (const inc of remoteState.categories) {
-              const nameVal = typeof inc === 'string' ? inc : inc?.name || inc?.id || '';
-              const k = String(nameVal).trim().toLowerCase();
-              if (k) {
-                const incObj: LanSyncCategoryObject =
-                  typeof inc === 'string' ? { id: k, name: inc, nameAr: inc } : inc;
-                byName.set(k, { ...(byName.get(k) || {}), ...incObj });
-              }
+            if (remoteDeletedCategoryNames.length > 0) {
+              const mergedDeletedNames = mergeAndDeduplicateCategories([], [
+                ...readDeletedCategoryNames(currentCompany.id),
+                ...remoteDeletedCategoryNames,
+              ]);
+              writeDeletedCategoryNames(currentCompany.id, mergedDeletedNames);
             }
-            const mergedCatsJson = JSON.stringify(Array.from(byName.values()));
-            localStorage.setItem(catKey, mergedCatsJson);
-            localStorage.setItem('pos_categories', mergedCatsJson);
+
+            const categoryNames = new Map<string, string>();
+            for (const existing of readSavedCategoryNames(currentCompany.id)) {
+              const key = normalizeCategorySearchText(existing);
+              if (key && !deletedCategoryKeys.has(key)) categoryNames.set(key, existing);
+            }
+            for (const inc of remoteCategories || []) {
+              const companyId =
+                typeof inc === 'object' && inc && typeof inc.companyId === 'string'
+                  ? inc.companyId.trim()
+                  : '';
+              if (companyId && companyId !== currentCompany.id) continue;
+              const nameVal =
+                typeof inc === 'string' ? inc : inc?.name || inc?.nameAr || inc?.id || '';
+              const displayName = String(nameVal).trim();
+              const key = normalizeCategorySearchText(displayName);
+              if (!key || deletedCategoryKeys.has(key)) continue;
+              if (!categoryNames.has(key)) categoryNames.set(key, displayName);
+            }
+
+            writeSavedCategoryNames(currentCompany.id, Array.from(categoryNames.values()));
             if (typeof window !== 'undefined') {
               window.dispatchEvent(new CustomEvent('pos:categories-updated'));
             }
@@ -427,18 +463,11 @@ export function useLanSyncDomain({
         return false;
       }
 
-      let localCategories: LanSyncCategoryEntry[] = [];
-      try {
-        const rawCats = localStorage.getItem(
-          getCompanyStorageKey('pos_categories', currentCompany.id)
-        );
-        if (rawCats) {
-          const parsed: unknown = JSON.parse(rawCats);
-          if (Array.isArray(parsed)) {
-            localCategories = parsed as LanSyncCategoryEntry[];
-          }
-        }
-      } catch {}
+      const localCategories: LanSyncCategoryEntry[] = readSavedCategoryNames(
+        currentCompany.id
+      ).map((name) => ({ name, nameAr: name }));
+      const deletedCategoryNames = readDeletedCategoryNames(currentCompany.id);
+      const revivedCategoryNames = readRevivedCategoryNames(currentCompany.id);
 
       try {
         const res = await fetch(`${baseUrl}/api/lan-sync/push`, {
@@ -458,6 +487,8 @@ export function useLanSyncDomain({
               settings,
               products,
               deletedProductIds: Array.from(deletedProductIdsRef.current),
+              deletedCategoryNames,
+              revivedCategoryNames,
               transactions: transactions.map((t) => ({ ...t, syncStatus: 'synced' })),
               expenses: expenses.map((e) => ({ ...e, syncStatus: 'synced' })),
               customers,

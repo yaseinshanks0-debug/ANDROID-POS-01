@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useMemo, useCallback, useRef } from 'react';
+import React, { useMemo, useCallback, useEffect, useRef } from 'react';
 import {
   AppSettings,
   CartItem,
@@ -55,6 +55,7 @@ import { DEFAULT_EXCHANGE_RATES_MAP } from '../../lib/exchange-rate-storage';
 import { offlineSqliteStorage } from '../../lib/offline-sqlite-storage';
 import { playSuccessChime, triggerHaptic } from '../../lib/sound-fx';
 import { api } from '../../services/api';
+import { markProductDeleted, readDeletedProductIds } from '../pos-storage-helpers';
 
 interface UseCatalogAndCartDomainParams {
   products: Product[];
@@ -105,8 +106,15 @@ export function useCatalogAndCartDomain({
   commitCheckoutAtomic,
   voidTransactionAtomic,
 }: UseCatalogAndCartDomainParams) {
-  const deletedProductIdsRef = useRef<Set<string>>(new Set());
+  const deletedProductIdsRef = useRef<Set<string>>(
+    new Set(readDeletedProductIds(currentCompany.id))
+  );
   const deletedCustomerIdsRef = useRef<Set<string>>(new Set());
+
+  // Reload the company-scoped product tombstones when the active company changes.
+  useEffect(() => {
+    deletedProductIdsRef.current = new Set(readDeletedProductIds(currentCompany.id));
+  }, [currentCompany.id]);
 
   const productsByIdMap = useMemo(() => {
     const map = new Map<string, Product>();
@@ -900,6 +908,7 @@ export function useCatalogAndCartDomain({
   const deleteProduct = useCallback(
     async (id: string) => {
       deletedProductIdsRef.current.add(id);
+      markProductDeleted(currentCompany.id, id);
       try {
         await api.deleteProduct(id);
       } catch (err) {
@@ -909,7 +918,7 @@ export function useCatalogAndCartDomain({
       setCart((prev) => prev.filter((item) => item.product.id !== id));
       triggerHaptic('medium', settings.hapticsEnabled);
     },
-    [settings.hapticsEnabled, setProducts, setCart]
+    [currentCompany.id, settings.hapticsEnabled, setProducts, setCart]
   );
 
   const recordStockAdjustment = useCallback(

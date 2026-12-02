@@ -28,7 +28,11 @@ import {
   INITIAL_UNMET_DEMAND_REQUESTS,
 } from '../lib/initial-data';
 import { UnmetDemandRequestRecord } from '../analytics/analytics.types';
-import { getProductSerialNumber } from '../lib/inventory-rules';
+import {
+  getProductSerialNumber,
+  mergeAndDeduplicateCategories,
+  normalizeCategorySearchText,
+} from '../lib/inventory-rules';
 import {
   buildPersistResult,
   classifyPersistError,
@@ -256,6 +260,225 @@ export const DEMO_SEED_DEMAND_IDS = new Set(
 export function getCompanyStorageKey(baseKey: string, companyId: string): string {
   const cleanId = (companyId || 'comp-default').trim();
   return `${baseKey}_${cleanId}`;
+}
+
+export const CATEGORY_DELETED_STORAGE_KEY = 'dqnamo_pos_deleted_categories_v1';
+export const CATEGORY_REVIVED_STORAGE_KEY = 'dqnamo_pos_revived_categories_v1';
+
+interface StructuredCategoryEntry {
+  id?: string;
+  companyId?: string;
+  name?: string;
+  nameAr?: string;
+  slug?: string;
+}
+
+function readCategoryJsonArray(raw: string | null): unknown[] {
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function readCategoryNameValue(item: unknown): string {
+  if (typeof item === 'string') return item.trim();
+  if (item && typeof item === 'object') {
+    const entry = item as StructuredCategoryEntry;
+    return String(entry.name || entry.nameAr || '').trim();
+  }
+  return '';
+}
+
+function readCategoryCompanyValue(item: unknown): string {
+  if (item && typeof item === 'object') {
+    const entry = item as StructuredCategoryEntry;
+    return typeof entry.companyId === 'string' ? entry.companyId.trim() : '';
+  }
+  return '';
+}
+
+function dedupeCategoryNames(names: string[]): string[] {
+  const result: string[] = [];
+  const seen = new Set<string>();
+  for (const rawName of names) {
+    const name = String(rawName || '').trim();
+    const key = normalizeCategorySearchText(name);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    result.push(name);
+  }
+  return result;
+}
+
+function readSavedCategoryEntries(companyId: string, raw: string | null): string[] {
+  const names: string[] = [];
+  for (const item of readCategoryJsonArray(raw)) {
+    const ownerCompanyId = readCategoryCompanyValue(item);
+    if (ownerCompanyId && ownerCompanyId !== companyId) continue;
+    names.push(readCategoryNameValue(item));
+  }
+  return dedupeCategoryNames(names);
+}
+
+/**
+ * Reads the saved category list for one company only.
+ * The legacy shared `pos_categories` key is used as a fallback, but entries that
+ * explicitly belong to another company are ignored so categories do not leak
+ * between stores. The canonical per-company key always wins when present.
+ */
+export function readSavedCategoryNames(companyId: string): string[] {
+  if (typeof localStorage === 'undefined') return [];
+  const cleanId = (companyId || 'comp-default').trim();
+  try {
+    const scopedKey = getCompanyStorageKey('pos_categories', cleanId);
+    const legacyScopedKey = `pos_categories__${cleanId}`;
+    const scopedRaw = localStorage.getItem(scopedKey) ?? localStorage.getItem(legacyScopedKey);
+    if (scopedRaw !== null) return readSavedCategoryEntries(cleanId, scopedRaw);
+    return readSavedCategoryEntries(cleanId, localStorage.getItem('pos_categories'));
+  } catch {
+    return [];
+  }
+}
+
+export function writeSavedCategoryNames(companyId: string, names: string[]): void {
+  if (typeof localStorage === 'undefined') return;
+  const cleanId = (companyId || 'comp-default').trim();
+  const structured = dedupeCategoryNames(names).map((catName, idx) => {
+    const slug = catName.toLowerCase().replace(/[^a-z0-9\u0600-\u06FF]/g, '-');
+    return {
+      id: `cat-${idx + 1}-${slug}`,
+      companyId: cleanId,
+      name: catName,
+      nameAr: catName,
+      slug,
+    };
+  });
+  try {
+    localStorage.setItem(
+      getCompanyStorageKey('pos_categories', cleanId),
+      JSON.stringify(structured)
+    );
+    // Remove the old double-underscore key so reads stay deterministic.
+    localStorage.removeItem(`pos_categories__${cleanId}`);
+  } catch {}
+}
+
+function readCategoryNameList(storageKey: string, companyId: string): string[] {
+  if (typeof localStorage === 'undefined') return [];
+  const cleanId = (companyId || 'comp-default').trim();
+  try {
+    const raw = localStorage.getItem(getCompanyStorageKey(storageKey, cleanId));
+    return dedupeCategoryNames(readCategoryJsonArray(raw).map(readCategoryNameValue));
+  } catch {
+    return [];
+  }
+}
+
+function writeCategoryNameList(storageKey: string, companyId: string, names: string[]): void {
+  if (typeof localStorage === 'undefined') return;
+  const cleanId = (companyId || 'comp-default').trim();
+  try {
+    localStorage.setItem(
+      getCompanyStorageKey(storageKey, cleanId),
+      JSON.stringify(dedupeCategoryNames(names))
+    );
+  } catch {}
+}
+
+export function readDeletedCategoryNames(companyId: string): string[] {
+  return readCategoryNameList(CATEGORY_DELETED_STORAGE_KEY, companyId);
+}
+
+export function writeDeletedCategoryNames(companyId: string, names: string[]): void {
+  writeCategoryNameList(CATEGORY_DELETED_STORAGE_KEY, companyId, names);
+}
+
+export function readRevivedCategoryNames(companyId: string): string[] {
+  return readCategoryNameList(CATEGORY_REVIVED_STORAGE_KEY, companyId);
+}
+
+export function writeRevivedCategoryNames(companyId: string, names: string[]): void {
+  writeCategoryNameList(CATEGORY_REVIVED_STORAGE_KEY, companyId, names);
+}
+
+export function markCategoryDeleted(companyId: string, categoryName: string): string[] {
+  const name = String(categoryName || '').trim();
+  if (!name) return readDeletedCategoryNames(companyId);
+  const next = dedupeCategoryNames([...readDeletedCategoryNames(companyId), name]);
+  writeDeletedCategoryNames(companyId, next);
+
+  const targetKey = normalizeCategorySearchText(name);
+  const revived = readRevivedCategoryNames(companyId).filter(
+    (entry) => normalizeCategorySearchText(entry) !== targetKey
+  );
+  writeRevivedCategoryNames(companyId, revived);
+  return next;
+}
+
+export function reviveCategoryName(companyId: string, categoryName: string): void {
+  const name = String(categoryName || '').trim();
+  if (!name) return;
+  const targetKey = normalizeCategorySearchText(name);
+  const revived = dedupeCategoryNames([...readRevivedCategoryNames(companyId), name]);
+  writeRevivedCategoryNames(companyId, revived);
+
+  const deleted = readDeletedCategoryNames(companyId).filter(
+    (entry) => normalizeCategorySearchText(entry) !== targetKey
+  );
+  writeDeletedCategoryNames(companyId, deleted);
+}
+
+export const PRODUCT_DELETE_STORAGE_KEY = 'dqnamo_pos_deleted_products_v1';
+
+function dedupeProductIds(ids: string[]): string[] {
+  const result: string[] = [];
+  const seen = new Set<string>();
+  for (const rawId of ids) {
+    const id = String(rawId || '').trim();
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    result.push(id);
+  }
+  return result;
+}
+
+/**
+ * Deleted product ids are persisted per company so an offline deletion is not
+ * undone by a stale catalogue arriving after an app restart.
+ */
+export function readDeletedProductIds(companyId: string): string[] {
+  if (typeof localStorage === 'undefined') return [];
+  const cleanId = (companyId || 'comp-default').trim();
+  try {
+    const raw = localStorage.getItem(getCompanyStorageKey(PRODUCT_DELETE_STORAGE_KEY, cleanId));
+    return dedupeProductIds(
+      readCategoryJsonArray(raw).map((item) => (typeof item === 'string' ? item : ''))
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function writeDeletedProductIds(companyId: string, ids: string[]): void {
+  if (typeof localStorage === 'undefined') return;
+  const cleanId = (companyId || 'comp-default').trim();
+  try {
+    localStorage.setItem(
+      getCompanyStorageKey(PRODUCT_DELETE_STORAGE_KEY, cleanId),
+      JSON.stringify(dedupeProductIds(ids).slice(-500))
+    );
+  } catch {}
+}
+
+export function markProductDeleted(companyId: string, productId: string): string[] {
+  const id = String(productId || '').trim();
+  if (!id) return readDeletedProductIds(companyId);
+  const next = dedupeProductIds([...readDeletedProductIds(companyId), id]);
+  writeDeletedProductIds(companyId, next);
+  return next;
 }
 
 export function filterOutDemoProducts(list: Product[]): Product[] {
