@@ -54,9 +54,10 @@ test('exe:build script targets Windows x64 without publishing', () => {
   assert.match(command, /--publish never/);
 });
 
-test('win:build-local script prepares, installs packagers with --no-save, then builds', () => {
+test('win:build-local script prepares, restores test-polluted .data, installs packagers with --no-save, then builds', () => {
   const command = asString(asObject(readJsonObject('package.json').scripts, 'scripts')['win:build-local'], 'win:build-local');
   assert.match(command, /npm run win:prepare/);
+  assert.match(command, /git checkout -- \.data/);
   assert.match(command, /npm install --no-save/);
   assert.match(command, /electron@33\.4\.0/);
   assert.match(command, /electron-builder@25\.1\.8/);

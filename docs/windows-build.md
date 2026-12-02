@@ -1,6 +1,6 @@
 # بناء إصدار الويندوز — D POS v2.6.0
 
-إصدار سطح المكتب لنظام **Windows x64** من `D POS - Point of Sale` (المعرّف `com.dqnamo.pos`، الإصدار `2.6.0`). ينتج الملفان أدناه من نفس البناء، ويُوثَّق عليهما بـSHA-256 في هذا المستند.
+إصدار سطح المكتب لنظام **Windows x64** من `D POS - Point of Sale` (المعرّف `com.dqnamo.pos`، الإصدار `2.6.0`). ينتج الملفان أدناه من نفس البناء النظيف (بعد استعادة `.data` قبل التغليف)، ويُوثَّق عليهما بـSHA-256 في هذا المستند.
 
 ## أمر البناء
 
@@ -8,14 +8,14 @@
 npm run win:build-local
 ```
 
-ينفّذ الأمر خطوات `win:prepare` بالترتيب: التحقق من الروابط الأصلية لـWindows، فحص TypeScript (`npm run lint`)، اختبارات الوحدة (351 اختباراً، كلها ناجحة)، بناء الواجهة (`npm run build`)، حزم الخادم (`npm run server:bundle`)، ثم نسخ الواجهة إلى `electron/www`. بعدها يثبّت أدوات التعبئة `electron@33.4.0` و`electron-builder@25.1.8` باستخدام `npm install --no-save --legacy-peer-deps --no-audit --no-fund`، وأخيراً ينفّذ electron-builder للأهداف `nsis` و`portable` مع `--publish never` (بلا رفع أو نشر).
+ينفّذ الأمر خطوات `win:prepare` بالترتيب: التحقق من الروابط الأصلية لـWindows، فحص TypeScript (`npm run lint`)، اختبارات الوحدة (351 اختباراً، كلها ناجحة)، بناء الواجهة (`npm run build`)، حزم الخادم (`npm run server:bundle`)، ثم نسخ الواجهة إلى `electron/www`. بعد ذلك يستعيد `.data` عبر `git checkout -- .data` لأن اختبارات `npm test` تلوّثها، ثم يثبّت أدوات التعبئة `electron@33.4.0` و`electron-builder@25.1.8` باستخدام `npm install --no-save --legacy-peer-deps --no-audit --no-fund`، وأخيراً ينفّذ electron-builder للأهداف `nsis` و`portable` مع `--publish never` (بلا رفع أو نشر).
 
 ## الملفات الناتجة والتحقق
 
 | الملف | الحجم (بايت) | SHA-256 |
 | --- | ---: | --- |
-| `release-exe/D-POS-v2.6.0-Setup.exe` | 85437642 (81.48 MiB) | `10D62021AF6AD52FD0C1DF5A7D56F8202753BBD1A426553472DA80A493B2B8E0` |
-| `release-exe/D-POS-v2.6.0-Portable.exe` | 85209891 (81.26 MiB) | `697411524401BCC435B03953C9F8AF78FF265DE1205FC13BF508013D5B0A64F9` |
+| `release-exe/D-POS-v2.6.0-Setup.exe` | 85433234 (81.48 MiB) | `35D353E9E9D306BF53522E908A28C21D6E4A271BBD12A3D22B1DA96E240B8206` |
+| `release-exe/D-POS-v2.6.0-Portable.exe` | 85205489 (81.26 MiB) | `A16EC0017ABD3EBABFB68EA9B47A833F12FDA1BA3F7F71B1929CF247CD533D84` |
 
 أمر التحقق من الهاش:
 
@@ -25,7 +25,7 @@ Get-ChildItem release-exe\*.exe | Select-Object Name,Length
 (Get-FileHash 'release-exe\D-POS-v2.6.0-Portable.exe' -Algorithm SHA256).Hash
 ```
 
-كلا الملفين موجودان وطولهما أكبر من صفر، والهاشان أعلاه هما القيمتان الفعليتان بعد البناء. تم أيضاً التحقق من وجود `electron/www/index.html` و`dist-server/server.cjs`، ومن وجود الواجهة والخادم والبيانات الأولية داخل `release-exe/win-unpacked/resources/`.
+كلا الملفين موجودان وطولهما أكبر من صفر، والهاشان أعلاه هما القيمتان الفعليتان بعد البناء النظيف. تم أيضاً التحقق من وجود `electron/www/index.html` و`dist-server/server.cjs`، ومن تطابق ملفات `release-exe/win-unpacked/resources/seed-data/*.json` مع `.data/*.json` النظيف لضمان عدم تسرب بيانات الاختبار إلى المثبّت.
 
 ## المتطلبات
 
@@ -33,11 +33,13 @@ Get-ChildItem release-exe\*.exe | Select-Object Name,Length
 - Node.js وnpm (استُخدم الإصدار `v24.22.1` من Node و`11.19.1` من npm؛ يُنصح بـNode 24.12.0 أو أحدث بسبب متطلبات بعض الحزم).
 - اتصال بالشبكة عند **أول بناء** فقط، لتنزيل Electron `33.4.0` وأدوات electron-builder (مثل NSIS وwinCodeSign). البناءات اللاحقة تستخدم الكاش المحلي.
 - لا حاجة إلى شهادة توقيع رقمي: البناء يستخدم `CSC_IDENTITY_AUTO_DISCOVERY=false` كما في سير العمل (`build-windows-exe.yml`)، وينتج ملفات غير موقّعة رقمياً.
+- في بيئات ويندوز المقفلة، قد يفشل استخراج `winCodeSign-2.6.0` بسبب غياب صلاحية إنشاء روابط رمزية macOS داخل الأرشيف؛ الحل هو تفعيل وضع المطور أو تجهيز كاش `electron-builder\Cache\winCodeSign\winCodeSign-2.6.0` من ملفات مستخرجة سليمة ثم إعادة تشغيل التعبئة.
 
 ## ملاحظات التغليف
 
 - مجلد `release-exe/` مستبعد من Git عبر `.gitignore`؛ ملفات `.exe` والواجهة المجمّعة والخادم المجمّع لا تُلتزم في المستودع.
 - حزما `electron@33.4.0` و`electron-builder@25.1.8` يُثبّتان بـ`--no-save` فقط، لذلك يبقى `package.json` خالياً منهما ولا يتغير سجل الحزم المثبّتة الدائم.
+- **إصلاح حاسم:** لأن `npm test` يلوّث `.data/*.json`، يجب استعادتها (`git checkout -- .data`) بعد الاختبارات وقبل `npm run build`/electron-builder. تم إعادة البناء النظيف بهذا الترتيب، وتحققتُ من تطابق `seed-data` داخل الحزمة مع `.data` النظيف.
 - في هذه البيئة تعذّر استخراج أرشيف `winCodeSign-2.6.0` بسبب غياب صلاحية إنشاء روابط رمزية؛ تم تجهيز مجلد الكاش `winCodeSign-2.6.0` من ملفات مستخرجة سليمة، ثم أُعيد تشغيل خطوة التعبئة وحدها:
 
   ```powershell
