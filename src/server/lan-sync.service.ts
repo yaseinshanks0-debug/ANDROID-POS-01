@@ -203,78 +203,172 @@ function savePersistedStore() {
   }
 }
 
-export function detectLocalLanAddresses(port: number = 3000): {
+const INTERFACE_PRIORITY = {
+  WIFI: 0,
+  ETHERNET: 1,
+  OTHER: 2,
+} as const;
+
+const VIRTUAL_OR_VPN_INTERFACE_MARKERS = [
+  'docker',
+  'veth',
+  'vbox',
+  'virtualbox',
+  'vmware',
+  'wsl',
+  'hyper-v',
+  'vethernet',
+  'loopback',
+  'proton',
+  'wireguard',
+  'wintun',
+  'openvpn',
+  'nordlynx',
+  'tailscale',
+  'zerotier',
+  'vpn',
+  'tun',
+  'tap',
+] as const;
+
+export interface NetworkInterfaceCandidate {
+  address: string;
+  family: string | number;
+  internal: boolean;
+}
+
+export type NetworkInterfaceMap = Record<
+  string,
+  NetworkInterfaceCandidate[] | undefined
+>;
+
+export interface LanAddressEntry {
+  ip: string;
+  interfaceName: string;
+  url: string;
+  isHotspotOrWifiLikely: boolean;
+}
+
+export interface RankedLanAddresses {
+  addresses: LanAddressEntry[];
+  primaryUrl: string;
+}
+
+export interface LanAddressInfo {
   hostname: string;
   port: number;
-  addresses: {
-    ip: string;
-    interfaceName: string;
-    url: string;
-    isHotspotOrWifiLikely: boolean;
-  }[];
+  addresses: LanAddressEntry[];
   primaryUrl: string;
-} {
-  const interfaces = os.networkInterfaces();
-  const addresses: {
-    ip: string;
-    interfaceName: string;
-    url: string;
-    isHotspotOrWifiLikely: boolean;
-  }[] = [];
+}
 
-  for (const [ifName, netList] of Object.entries(interfaces)) {
+function isVirtualOrVpnInterface(interfaceName: string): boolean {
+  const lowerName = interfaceName.toLowerCase();
+  return VIRTUAL_OR_VPN_INTERFACE_MARKERS.some((marker) =>
+    lowerName.includes(marker)
+  );
+}
+
+function isLinkLocalIPv4(address: string): boolean {
+  return address.startsWith('169.254.');
+}
+
+function isPrivateIPv4(address: string): boolean {
+  if (address.startsWith('10.') || address.startsWith('192.168.')) {
+    return true;
+  }
+  if (address.startsWith('172.')) {
+    const secondOctet = Number(address.split('.')[1]);
+    return secondOctet >= 16 && secondOctet <= 31;
+  }
+  return false;
+}
+
+function interfacePriority(interfaceName: string): number {
+  const lowerName = interfaceName.toLowerCase();
+  if (
+    lowerName.includes('wi-fi') ||
+    lowerName.includes('wifi') ||
+    lowerName.includes('wlan')
+  ) {
+    return INTERFACE_PRIORITY.WIFI;
+  }
+  if (lowerName.includes('ethernet') || lowerName.startsWith('eth')) {
+    return INTERFACE_PRIORITY.ETHERNET;
+  }
+  return INTERFACE_PRIORITY.OTHER;
+}
+
+function toLanAddressEntry(
+  interfaceName: string,
+  net: NetworkInterfaceCandidate,
+  port: number
+): LanAddressEntry | null {
+  const family = String(net.family);
+  if (family !== 'IPv4' && family !== '4') return null;
+  if (net.internal) return null;
+  if (isVirtualOrVpnInterface(interfaceName)) return null;
+  if (isLinkLocalIPv4(net.address)) return null;
+
+  return {
+    ip: net.address,
+    interfaceName,
+    url: `http://${net.address}:${port}`,
+    isHotspotOrWifiLikely:
+      interfacePriority(interfaceName) <= INTERFACE_PRIORITY.ETHERNET ||
+      isPrivateIPv4(net.address),
+  };
+}
+
+/**
+ * Picks pairing candidates from non-virtual IPv4 interfaces.
+ *
+ * Virtual adapters (VMware, VirtualBox, Docker, WSL, Hyper-V) and VPN tunnels
+ * (ProtonVPN, WireGuard, OpenVPN, Tailscale...) are excluded because a phone on
+ * the shop Wi-Fi cannot reach them. Physical Wi-Fi is preferred over Ethernet,
+ * so the copyable URL and Code-128 barcode point at a reachable address.
+ */
+export function rankLanAddresses(
+  interfaces: NetworkInterfaceMap,
+  port: number = 3000
+): RankedLanAddresses {
+  const addresses: LanAddressEntry[] = [];
+
+  for (const [interfaceName, netList] of Object.entries(interfaces)) {
     if (!netList) continue;
     for (const net of netList) {
-      const family = String(net.family);
-      if ((family === 'IPv4' || family === '4') && !net.internal) {
-        const lowerName = ifName.toLowerCase();
-        const isVirtual =
-          lowerName.includes('docker') ||
-          lowerName.includes('veth') ||
-          lowerName.includes('vbox') ||
-          lowerName.includes('vmware') ||
-          lowerName.includes('wsl');
-        const isWifiOrHotspot =
-          !isVirtual &&
-          (lowerName.includes('wi-fi') ||
-            lowerName.includes('wifi') ||
-            lowerName.includes('wlan') ||
-            lowerName.includes('eth') ||
-            lowerName.includes('en0') ||
-            lowerName.includes('local') ||
-            net.address.startsWith('192.168.') ||
-            net.address.startsWith('10.') ||
-            net.address.startsWith('172.'));
-
-        addresses.push({
-          ip: net.address,
-          interfaceName: ifName,
-          url: `http://${net.address}:${port}`,
-          isHotspotOrWifiLikely: isWifiOrHotspot,
-        });
-      }
+      const entry = toLanAddressEntry(interfaceName, net, port);
+      if (entry) addresses.push(entry);
     }
   }
 
-  // Sort so 192.168.x.x and Wi-Fi interfaces come first
   addresses.sort((a, b) => {
-    const a192 = a.ip.startsWith('192.168.') ? 1 : 0;
-    const b192 = b.ip.startsWith('192.168.') ? 1 : 0;
-    if (a192 !== b192) return b192 - a192;
+    const priorityDiff =
+      interfacePriority(a.interfaceName) - interfacePriority(b.interfaceName);
+    if (priorityDiff !== 0) return priorityDiff;
+
+    const aPrivate = isPrivateIPv4(a.ip) ? 1 : 0;
+    const bPrivate = isPrivateIPv4(b.ip) ? 1 : 0;
+    if (aPrivate !== bPrivate) return bPrivate - aPrivate;
+
     if (a.isHotspotOrWifiLikely !== b.isHotspotOrWifiLikely) {
       return a.isHotspotOrWifiLikely ? -1 : 1;
     }
     return a.ip.localeCompare(b.ip);
   });
 
-  const primaryUrl =
-    addresses[0]?.url || `http://192.168.1.100:${port}`;
+  return {
+    addresses,
+    primaryUrl: addresses[0]?.url || `http://192.168.1.100:${port}`,
+  };
+}
 
+export function detectLocalLanAddresses(port: number = 3000): LanAddressInfo {
+  const ranked = rankLanAddresses(os.networkInterfaces(), port);
   return {
     hostname: os.hostname(),
     port,
-    addresses,
-    primaryUrl,
+    addresses: ranked.addresses,
+    primaryUrl: ranked.primaryUrl,
   };
 }
 
