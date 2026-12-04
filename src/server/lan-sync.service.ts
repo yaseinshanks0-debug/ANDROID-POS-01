@@ -11,6 +11,8 @@ import path from 'path';
 import { getDataDir } from './runtime-paths.ts';
 import { validateServerTransactionsBatch } from '../lib/pos-calculations.ts';
 import { normalizeCategorySearchText } from '../lib/inventory-rules.ts';
+import { mergeCustomerRecordLists } from '../lib/customer-record-merge.ts';
+import { mergeTransactionRecord } from '../lib/transaction-record-merge.ts';
 import type {
   ActiveUserSession,
   AppSettings,
@@ -538,13 +540,8 @@ export function mergeCompanyLiveSnapshot(
   const mergedTransactions: ScopedTransaction[] = rawMergedTransactions.map((tx) => {
     const oldTx = prevTxMap.get(tx.id);
     if (!oldTx) return { ...tx, syncStatus: 'synced' };
-    const isVoided = oldTx.status === 'voided' || tx.status === 'voided';
-    const oldPaid = Number(oldTx.amountPaid || 0);
-    const newPaid = Number(tx.amountPaid || 0);
-    const bestTx = newPaid >= oldPaid ? { ...oldTx, ...tx } : { ...tx, ...oldTx };
     return {
-      ...bestTx,
-      status: isVoided ? 'voided' : bestTx.status,
+      ...mergeTransactionRecord(oldTx, tx),
       syncStatus: 'synced',
     };
   });
@@ -556,7 +553,7 @@ export function mergeCompanyLiveSnapshot(
   );
 
   const mergedCustomers = Array.isArray(incSnap.customers)
-    ? mergeRecordsById(prevSnap.customers || [], incSnap.customers, 'id', deletedCustSet)
+    ? mergeCustomerRecordLists(prevSnap.customers || [], incSnap.customers, deletedCustSet)
     : (prevSnap.customers || []).filter((c) => c?.id && !deletedCustSet.has(c.id));
 
   const mergedMovements = Array.isArray(incSnap.stockMovements)

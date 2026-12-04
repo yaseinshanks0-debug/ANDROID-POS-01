@@ -79,6 +79,7 @@ import {
   computeAtomicVoidTransactionStateTransition,
   OperationalLedgerState,
 } from '../lib/pos-calculations';
+import { computeAtomicPartialReturnStateTransition } from '../lib/return-calculations';
 import {
   DEFAULT_EXCHANGE_RATES_MAP,
   DEFAULT_CURRENCIES_LIST,
@@ -333,6 +334,12 @@ export interface POSContextType {
 
   // Transactions
   voidTransaction: (transactionId: string) => boolean;
+  returnSaleItems: (payload: {
+    transactionId: string;
+    items: Array<{ productId: string; quantity: number }>;
+    reason?: string;
+    refundMethod?: string;
+  }) => { ok: boolean; refundTotal?: number; error?: string };
   settleTransactionDebt: (
     transactionId: string,
     useIndexedNewRate?: boolean,
@@ -447,7 +454,17 @@ type OperationalLedgerAction =
   | { type: 'SET_CUSTOMERS'; updater: React.SetStateAction<Customer[]> }
   | { type: 'SET_STOCK_MOVEMENTS'; updater: React.SetStateAction<StockMovement[]> }
   | { type: 'COMMIT_CHECKOUT_ATOMIC'; payload: AtomicCheckoutCommitPayload }
-  | { type: 'VOID_TRANSACTION_ATOMIC'; payload: { transactionId: string; nowIso?: string } };
+  | { type: 'VOID_TRANSACTION_ATOMIC'; payload: { transactionId: string; nowIso?: string } }
+  | {
+      type: 'APPLY_PARTIAL_RETURN_ATOMIC';
+      payload: {
+        transactionId: string;
+        items: Array<{ productId: string; quantity: number }>;
+        reason?: string;
+        refundMethod?: string;
+        nowIso?: string;
+      };
+    };
 
 function operationalLedgerReducer(
   state: OperationalLedgerState,
@@ -488,16 +505,50 @@ function operationalLedgerReducer(
     }
     case 'COMMIT_CHECKOUT_ATOMIC': {
       const next = computeAtomicCheckoutStateTransition(state, action.payload);
+      const checkoutNowIso = action.payload.nowIso || new Date().toISOString();
+      const checkoutCustomerId = action.payload.selectedCustomerId;
+      const nextCustomers = checkoutCustomerId
+        ? next.customers.map((customer) =>
+            customer.id === checkoutCustomerId
+              ? { ...customer, updatedAt: checkoutNowIso }
+              : customer
+          )
+        : next.customers;
       return {
         products: next.products,
         transactions: next.transactions,
-        customers: next.customers,
+        customers: nextCustomers,
         stockMovements: next.stockMovements,
       };
     }
     case 'VOID_TRANSACTION_ATOMIC': {
       const next = computeAtomicVoidTransactionStateTransition(state, action.payload);
       if (!next.voided) return state;
+      const voidedCustomerId = state.transactions.find(
+        (transaction) => transaction.id === action.payload.transactionId
+      )?.customerId;
+      const voidNowIso = action.payload.nowIso || new Date().toISOString();
+      const nextCustomers = voidedCustomerId
+        ? next.customers.map((customer) =>
+            customer.id === voidedCustomerId
+              ? { ...customer, updatedAt: voidNowIso }
+              : customer
+          )
+        : next.customers;
+      return {
+        products: next.products,
+        transactions: next.transactions,
+        customers: nextCustomers,
+        stockMovements: next.stockMovements,
+      };
+    }
+    case 'APPLY_PARTIAL_RETURN_ATOMIC': {
+      const next = computeAtomicPartialReturnStateTransition({
+        state,
+        payload: action.payload,
+        loyaltyRate: 0.1,
+      });
+      if (!next.applied) return state;
       return {
         products: next.products,
         transactions: next.transactions,
@@ -667,6 +718,19 @@ export const POSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const voidTransactionAtomic = useCallback((transactionId: string, nowIso?: string) => {
     dispatchLedger({ type: 'VOID_TRANSACTION_ATOMIC', payload: { transactionId, nowIso } });
   }, []);
+
+  const applyPartialReturnAtomic = useCallback(
+    (payload: {
+      transactionId: string;
+      items: Array<{ productId: string; quantity: number }>;
+      reason?: string;
+      refundMethod?: string;
+      nowIso?: string;
+    }) => {
+      dispatchLedger({ type: 'APPLY_PARTIAL_RETURN_ATOMIC', payload });
+    },
+    []
+  );
 
   const [users, setUsers] = useState<POSUser[]>(() => {
     if (workspaceMode === 'PRACTICE') {
@@ -1457,6 +1521,46 @@ export const POSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [baseVoidTransaction, reverseUnmetDemandBySale]
   );
 
+  const returnSaleItems = useCallback(
+    (payload: {
+      transactionId: string;
+      items: Array<{ productId: string; quantity: number }>;
+      reason?: string;
+      refundMethod?: string;
+    }): { ok: boolean; refundTotal?: number; error?: string } => {
+      const preview = computeAtomicPartialReturnStateTransition({
+        state: ledgerState,
+        payload: { ...payload, nowIso: new Date().toISOString() },
+        loyaltyRate: 0.1,
+      });
+
+      if (!preview.applied) {
+        const isAr = settings.language === 'ar';
+        const message =
+          preview.reason === 'voided_transaction'
+            ? isAr
+              ? 'لا يمكن الاسترجاع من فاتورة ملغاة.'
+              : 'Cannot return items from a voided invoice.'
+            : preview.reason === 'missing_transaction'
+            ? isAr
+              ? 'الفاتورة غير موجودة.'
+              : 'Invoice not found.'
+            : preview.reason === 'quantity_exceeds_returnable'
+            ? isAr
+              ? 'الكمية المطلوبة تتجاوز الكمية المتبقية القابلة للاسترجاع.'
+              : 'Return quantity exceeds the remaining returnable quantity.'
+            : isAr
+            ? 'حدد كمية صحيحة للاسترجاع.'
+            : 'Select a valid return quantity.';
+        return { ok: false, error: message };
+      }
+
+      applyPartialReturnAtomic(payload);
+      return { ok: true, refundTotal: preview.refundTotal };
+    },
+    [ledgerState, settings.language, applyPartialReturnAtomic]
+  );
+
   const { collectClientBackupDataset, hydrateCompanyFromBackupPayload } =
     useBackupHydrationDomain({
       currentCompany,
@@ -1820,6 +1924,7 @@ export const POSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       voidExpense,
       deleteExpense,
       voidTransaction,
+      returnSaleItems,
       settleTransactionDebt,
       updateTransactionFulfillment,
       applyNewRateToTransaction,
@@ -1965,6 +2070,7 @@ export const POSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       voidExpense,
       deleteExpense,
       voidTransaction,
+      returnSaleItems,
       settleTransactionDebt,
       updateTransactionFulfillment,
       applyNewRateToTransaction,

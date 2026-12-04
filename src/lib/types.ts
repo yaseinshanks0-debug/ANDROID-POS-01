@@ -523,6 +523,7 @@ export interface Customer {
   transactionCount: number;
   loyaltyPoints: number;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export type StockMovementType = 'sale' | 'restock' | 'damage' | 'loss' | 'audit';

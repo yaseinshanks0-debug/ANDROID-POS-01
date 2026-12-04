@@ -7,7 +7,10 @@ import React, { useState, useMemo } from 'react';
 import { usePOS } from '../../context/POSContext';
 import { getTranslation } from '../../lib/translations';
 import { formatCurrency } from '../../lib/pos-calculations';
-import { Customer } from '../../lib/types';
+import { Customer, Transaction } from '../../lib/types';
+import { getCustomerLoyaltyTier } from '../../lib/customer-loyalty';
+import { getReturnableSaleItems } from '../../lib/return-calculations';
+import { PartialReturnModal } from '../sales/PartialReturnModal';
 import { AppCard } from '../ui/AppCard';
 import { AppInput } from '../ui/AppInput';
 import { TactileButton } from '../ui/TactileButton';
@@ -27,7 +30,15 @@ import {
 import { useDebouncedValue } from '../../lib/performance-monitor';
 
 export const CustomersView: React.FC = () => {
-  const { customers, addCustomer, updateCustomer, deleteCustomer, transactions, settings } = usePOS();
+  const {
+    customers,
+    addCustomer,
+    updateCustomer,
+    deleteCustomer,
+    transactions,
+    settings,
+    hasPermission,
+  } = usePOS();
   const t = getTranslation(settings.language);
   const isAr = settings.language === 'ar';
 
@@ -37,6 +48,8 @@ export const CustomersView: React.FC = () => {
   const [editingCustomer, setEditingCustomer] = useState<Customer | null>(null);
   const [selectedCustomerHistory, setSelectedCustomerHistory] = useState<Customer | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [returningTxn, setReturningTxn] = useState<Transaction | null>(null);
+  const canVoidTransactions = hasPermission('canVoidTransactions');
 
   // Form State
   const [formName, setFormName] = useState('');
@@ -189,30 +202,42 @@ export const CustomersView: React.FC = () => {
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-          {filteredCustomers.map((cust) => (
-            <AppCard key={cust.id} className="flex flex-col justify-between">
-              <div>
-                <div className="flex items-start justify-between gap-2 mb-2">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-500/20 to-amber-700/20 border border-amber-500/30 flex items-center justify-center font-bold text-amber-400">
-                      {cust.name.slice(0, 2).toUpperCase()}
-                    </div>
-                    <div>
-                      <h4 className="font-bold text-sm text-white">{cust.name}</h4>
-                      {cust.phone && (
-                        <span className="text-xs text-neutral-400 flex items-center gap-1 font-mono">
-                          <Phone className="w-3 h-3 text-neutral-500" />
-                          <span>{cust.phone}</span>
-                        </span>
-                      )}
-                    </div>
-                  </div>
+          {filteredCustomers.map((cust) => {
+            const loyalty = getCustomerLoyaltyTier(cust);
 
-                  <div className="flex items-center gap-1 bg-amber-500/10 text-amber-400 border border-amber-500/30 px-2 py-0.5 rounded-lg text-xs font-mono font-bold">
-                    <Award className="w-3.5 h-3.5" />
-                    <span>{cust.loyaltyPoints} pts</span>
+            return (
+              <AppCard key={cust.id} className="flex flex-col justify-between">
+                <div>
+                  <div className="flex items-start justify-between gap-2 mb-2">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-500/20 to-amber-700/20 border border-amber-500/30 flex items-center justify-center font-bold text-amber-400 shrink-0">
+                        {cust.name.slice(0, 2).toUpperCase()}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h4 className="font-bold text-sm text-white truncate">{cust.name}</h4>
+                          <span
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[10px] font-bold ${loyalty.badgeClassName}`}
+                            title={isAr ? `درجة الولاء: ${loyalty.labelAr}` : `Loyalty tier: ${loyalty.labelEn}`}
+                          >
+                            <span className={`w-1.5 h-1.5 rounded-full ${loyalty.dotClassName}`} aria-hidden="true" />
+                            <span>{isAr ? loyalty.labelAr : loyalty.labelEn}</span>
+                          </span>
+                        </div>
+                        {cust.phone && (
+                          <span className="text-xs text-neutral-400 flex items-center gap-1 font-mono">
+                            <Phone className="w-3 h-3 text-neutral-500" />
+                            <span>{cust.phone}</span>
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1 bg-amber-500/10 text-amber-400 border border-amber-500/30 px-2 py-0.5 rounded-lg text-xs font-mono font-bold shrink-0">
+                      <Award className="w-3.5 h-3.5" />
+                      <span>{cust.loyaltyPoints} pts</span>
+                    </div>
                   </div>
-                </div>
 
                 {cust.email && (
                   <div className="text-xs text-neutral-400 flex items-center gap-1.5 mb-1.5">
@@ -300,8 +325,9 @@ export const CustomersView: React.FC = () => {
                   )}
                 </div>
               </div>
-            </AppCard>
-          ))}
+              </AppCard>
+            );
+          })}
         </div>
       )}
 
@@ -408,19 +434,38 @@ export const CustomersView: React.FC = () => {
                     {new Date(tx.timestamp).toLocaleString()} • {tx.items.length} items
                   </span>
                 </div>
-                <div className="text-right">
-                  <span className="font-mono font-bold text-emerald-400 tabular-nums">
-                    {formatCurrency(tx.grandTotal, settings.currency, settings.language)}
-                  </span>
-                  <span className="block text-[10px] uppercase font-mono text-neutral-400">
-                    {tx.paymentMethod}
-                  </span>
+                <div className="flex items-center gap-2">
+                  <div className="text-right">
+                    <span className="font-mono font-bold text-emerald-400 tabular-nums">
+                      {formatCurrency(tx.grandTotal, settings.currency, settings.language)}
+                    </span>
+                    <span className="block text-[10px] uppercase font-mono text-neutral-400">
+                      {tx.paymentMethod}
+                    </span>
+                  </div>
+                  {tx.status === 'completed' &&
+                    canVoidTransactions &&
+                    getReturnableSaleItems(tx).some((item) => item.remainingQuantity > 0) && (
+                      <TactileButton
+                        variant="amber"
+                        size="sm"
+                        onClick={() => setReturningTxn(tx)}
+                        leftIcon={<Receipt className="w-3.5 h-3.5" />}
+                      >
+                        {isAr ? 'استرجاع' : 'Return'}
+                      </TactileButton>
+                    )}
                 </div>
               </div>
             ))
           )}
         </div>
       </AppModal>
+
+      <PartialReturnModal
+        transaction={returningTxn}
+        onClose={() => setReturningTxn(null)}
+      />
     </div>
   );
 };

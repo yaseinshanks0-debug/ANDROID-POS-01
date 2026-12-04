@@ -41,6 +41,8 @@ import {
   mergeAndDeduplicateCategories,
   normalizeCategorySearchText,
 } from '../../lib/inventory-rules';
+import { pickFresherCustomerRecord } from '../../lib/customer-record-merge';
+import { mergeTransactionRecord } from '../../lib/transaction-record-merge';
 
 export interface LanSyncCategoryObject {
   id?: string;
@@ -232,15 +234,10 @@ export function useLanSyncDomain({
               if (!ex) {
                 byId.set(inc.id, { ...inc, syncStatus: 'synced' });
               } else {
-                const exPaid = Number(ex.amountPaid || 0);
-                const incPaid = Number(inc.amountPaid || 0);
-                if (
-                  inc.status === 'voided' ||
-                  incPaid >= exPaid ||
-                  inc.fulfillmentStatus !== ex.fulfillmentStatus
-                ) {
-                  byId.set(inc.id, { ...ex, ...inc, syncStatus: 'synced' });
-                }
+                byId.set(inc.id, {
+                  ...mergeTransactionRecord(ex, inc),
+                  syncStatus: 'synced',
+                });
               }
             }
             return Array.from(byId.values()).sort(
@@ -282,7 +279,7 @@ export function useLanSyncDomain({
               if (!ex) {
                 byId.set(inc.id, inc);
               } else {
-                byId.set(inc.id, { ...ex, ...inc });
+                byId.set(inc.id, pickFresherCustomerRecord(ex, inc));
               }
             }
             return Array.from(byId.values());

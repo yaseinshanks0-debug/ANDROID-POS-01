@@ -539,6 +539,7 @@ export function useCatalogAndCartDomain({
                   0,
                   Math.round((prevDebt - settledDeltaInTxCurrency) * 100) / 100
                 ),
+                updatedAt: new Date().toISOString(),
               };
             }
             return cust;
@@ -1049,13 +1050,15 @@ export function useCatalogAndCartDomain({
         'id' | 'createdAt' | 'totalSpent' | 'transactionCount' | 'loyaltyPoints'
       >
     ): Customer => {
+      const nowIso = new Date().toISOString();
       const newCust: Customer = {
         ...customerData,
         id: `cust-${Date.now()}`,
         totalSpent: 0,
         transactionCount: 0,
         loyaltyPoints: 0,
-        createdAt: new Date().toISOString(),
+        createdAt: nowIso,
+        updatedAt: nowIso,
       };
       setCustomers((prev) => [newCust, ...prev]);
       triggerHaptic('success', settings.hapticsEnabled);
@@ -1067,7 +1070,9 @@ export function useCatalogAndCartDomain({
   const updateCustomer = useCallback(
     (id: string, updates: Partial<Customer>) => {
       setCustomers((prev) =>
-        prev.map((c) => (c.id === id ? { ...c, ...updates } : c))
+        prev.map((c) =>
+          c.id === id ? { ...c, ...updates, updatedAt: new Date().toISOString() } : c
+        )
       );
       triggerHaptic('light', settings.hapticsEnabled);
     },

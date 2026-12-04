@@ -22,6 +22,8 @@ import { TactileButton } from '../ui/TactileButton';
 import { HoldToConfirm } from '../ui/HoldToConfirm';
 import { ReceiptModal } from '../checkout/ReceiptModal';
 import { GoodsReceiptModal } from '../inventory/GoodsReceiptModal';
+import { PartialReturnModal } from './PartialReturnModal';
+import { getReturnableSaleItems } from '../../lib/return-calculations';
 import {
   Search,
   CheckCircle2,
@@ -70,6 +72,7 @@ export const SalesView: React.FC = () => {
     exchangeRates,
     updateExchangeRate,
     setActiveTab,
+    hasPermission,
   } = usePOS();
   const t = getTranslation(settings.language);
   const isAr = settings.language === 'ar';
@@ -93,6 +96,8 @@ export const SalesView: React.FC = () => {
   const [selectedReceiptTxn, setSelectedReceiptTxn] = useState<Transaction | null>(null);
   const [previewNotificationTxn, setPreviewNotificationTxn] = useState<Transaction | null>(null);
   const [isGoodsReceiptOpen, setIsGoodsReceiptOpen] = useState<boolean>(false);
+  const [returningTxn, setReturningTxn] = useState<Transaction | null>(null);
+  const canVoidTransactions = hasPermission('canVoidTransactions');
 
   // Debt Settlement & Multi-Installment Customization Modal State
   const [settlingTxnId, setSettlingTxnId] = useState<string | null>(null);
@@ -1071,6 +1076,20 @@ export const SalesView: React.FC = () => {
                       {isAr ? 'الفاتورة' : 'Receipt'}
                     </TactileButton>
 
+                    {isCompleted &&
+                      canVoidTransactions &&
+                      getReturnableSaleItems(tx).some((item) => item.remainingQuantity > 0) && (
+                        <TactileButton
+                          variant="amber"
+                          size="sm"
+                          data-testid={`partial-return-btn-${tx.id}`}
+                          onClick={() => setReturningTxn(tx)}
+                          leftIcon={<RotateCcw className="w-3.5 h-3.5" />}
+                        >
+                          {isAr ? 'استرجاع' : 'Return'}
+                        </TactileButton>
+                      )}
+
                     {isCompleted && (
                       <HoldToConfirm
                         onConfirm={() => handleVoid(tx.id)}
@@ -1102,6 +1121,11 @@ export const SalesView: React.FC = () => {
           </div>
         )}
       </div>
+
+      <PartialReturnModal
+        transaction={returningTxn}
+        onClose={() => setReturningTxn(null)}
+      />
 
       {/* Custom Debt Settlement & Multi-Installment Modal */}
       <AppModal
