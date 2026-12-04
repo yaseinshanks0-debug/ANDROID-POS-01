@@ -8,14 +8,14 @@
 npm run win:build-local
 ```
 
-ينفّذ الأمر خطوات `win:prepare` بالترتيب: التحقق من الروابط الأصلية لـWindows، فحص TypeScript (`npm run lint`)، اختبارات الوحدة (364 اختباراً، كلها ناجحة)، بناء الواجهة (`npm run build`)، حزم الخادم (`npm run server:bundle`)، ثم نسخ الواجهة إلى `electron/www`. بعد ذلك يستعيد `.data` عبر `git checkout -- .data` لأن اختبارات `npm test` تلوّثها، ثم يثبّت أدوات التعبئة `electron@33.4.0` و`electron-builder@25.1.8` باستخدام `npm install --no-save --legacy-peer-deps --no-audit --no-fund`، وأخيراً ينفّذ electron-builder للأهداف `nsis` و`portable` مع `--publish never` (بلا رفع أو نشر).
+ينفّذ الأمر خطوات `win:prepare` بالترتيب: التحقق من الروابط الأصلية لـWindows، فحص TypeScript (`npm run lint`)، اختبارات الوحدة (383 اختباراً، كلها ناجحة)، بناء الواجهة (`npm run build`)، حزم الخادم (`npm run server:bundle`)، ثم نسخ الواجهة إلى `electron/www`. بعد ذلك يستعيد `.data` عبر `git checkout -- .data` لأن اختبارات `npm test` تلوّثها، ثم يثبّت أدوات التعبئة `electron@33.4.0` و`electron-builder@25.1.8` باستخدام `npm install --no-save --legacy-peer-deps --no-audit --no-fund`، وأخيراً ينفّذ electron-builder للأهداف `nsis` و`portable` مع `--publish never` (بلا رفع أو نشر).
 
 ## الملفات الناتجة والتحقق
 
 | الملف | الحجم (بايت) | SHA-256 |
 | --- | ---: | --- |
-| `release-exe/D-POS-v2.6.0-Setup.exe` | 85437539 (81.48 MiB) | `422B2C69D9E21201BACF0839814BFCE6215D510406BCB4CAF410B5FD1E9CE607` |
-| `release-exe/D-POS-v2.6.0-Portable.exe` | 85209723 (81.26 MiB) | `958775BA57077E8177B2B550E956810FEA3CD3529BFCD7925E7B6603F565DDEE` |
+| `release-exe/D-POS-v2.6.0-Setup.exe` | 85446510 (81.49 MiB) | `9846ABA34D54EC8CB3AB55DA41E72AB79C3B9BAEA6F8AA73444D8F320835827E` |
+| `release-exe/D-POS-v2.6.0-Portable.exe` | 85218706 (81.27 MiB) | `411E60DAB1E8C94C30C96AE973AFC499F4FD3A5CB2373B70E116471F12059F34` |
 
 أمر التحقق من الهاش:
 
@@ -38,6 +38,7 @@ Get-ChildItem release-exe\*.exe | Select-Object Name,Length
 ## ملاحظات التغليف
 
 - مجلد `release-exe/` مستبعد من Git عبر `.gitignore`؛ ملفات `.exe` والواجهة المجمّعة والخادم المجمّع لا تُلتزم في المستودع.
+- **بناء 2026-12-04:** يتضمن هذا الإصدار الاسترجاع الجزئي لأصناف محددة من الفاتورة (مع إعادة المخزون وتسجيل المرتجع وسبب الاسترجاع ودعم الاسترجاعات المتعددة)، وليبل/لون ولاء العميل في شاشة العملاء، وإصلاح رجوع أرصدة العملاء بعد مزامنة LAN قديمة عبر دمج سجلات المعاملات والعملاء بالأحدث. عدد الاختبارات صار **383 اختباراً** وكلها ناجحة، وتطابقت `release-exe/win-unpacked/resources/seed-data/*.json` مع `.data` النظيف بعد الاستعادة.
 - حزما `electron@33.4.0` و`electron-builder@25.1.8` يُثبّتان بـ`--no-save` فقط، لذلك يبقى `package.json` خالياً منهما ولا يتغير سجل الحزم المثبّتة الدائم.
 - **إصلاح حاسم:** لأن `npm test` يلوّث `.data/*.json`، يستعيد سكربت `win:build-local` الملفات عبر `git checkout -- .data` بعد انتهاء `win:prepare` (الذي يشمل الاختبارات والبناء) وقبل electron-builder، أي عند النقطة التي ينسخ فيها electron-builder البيانات إلى `seed-data`. تم إعادة البناء النظيف بهذا الترتيب، وتحققتُ من تطابق `seed-data` داخل الحزمة مع `.data` النظيف.
 - **إصلاح عنوان الاقتران (2026-12-02):** صار الخادم يستبعد كروت VMware/VirtualBox/Docker/WSL وكروت VPN وعناوين link-local، ويرتّب Wi-Fi الحقيقي قبل Ethernet (`rankLanAddresses` في `src/server/lan-sync.service.ts`). فحص الدخان للحزمة الجديدة أعاد `primaryUrl` بعنوان Wi-Fi فقط (`http://10.113.201.71:3199` عند التشغيل على المنفذ 3199) بدل عنوان VMware، مع بقاء `seed-data` مطابقاً لـ`.data` النظيف.
