@@ -53,7 +53,7 @@ Get-ChildItem release-exe\*.exe | Select-Object Name,Length
 
 ## نتيجة فحص التشغيل (Smoke Test)
 
-تم تشغيل الخادم المجمّع من الحزمة `release-exe/win-unpacked/resources/app/dist-server/server.cjs` على المنفذ `3199` مع توجيه `DQNAMO_DIST_DIR` إلى `release-exe/win-unpacked/resources/www`:
+تم تشغيل الخادم المجمّع من الحزمة `release-exe/win-unpacked/resources/app/dist-server/server.cjs` (بناء 2026-12-04) على المنفذ `3199` مع توجيه `DQNAMO_DIST_DIR` إلى `release-exe/win-unpacked/resources/www`:
 
 ```powershell
 $env:PORT = '3199'
@@ -61,4 +61,4 @@ $env:DQNAMO_DIST_DIR = 'release-exe\win-unpacked\resources\www'
 node release-exe\win-unpacked\resources\app\dist-server\server.cjs
 ```
 
-النتيجة: **نجح** — استجاب `GET /api/lan-sync/info` بالحالة `200` وبيانات `{"ok":true,...}`، واستجابت الصفحة الرئيسية `GET /` بالحالة `200` مع `<!doctype html>`، ثم أُوقفت العملية. لم يُختبر تثبيت المثبّت على جهاز نهائي؛ التحقق من تثبيت واجهة Electron التفاعلية ما زال **معلّقاً للتحقق اليدوي**.
+النتيجة: **نجح** — استجاب `GET /api/lan-sync/info` بالحالة `200` و`{"ok":true,...}` مع `primaryUrl` بعنوان Wi-Fi (`http://10.113.201.71:3199`)، واستجابت الصفحة الرئيسية `GET /` بالحالة `200` مع `<!doctype html>`، ثم أُوقفت العملية. لم يُختبر تثبيت المثبّت على جهاز نهائي؛ التحقق من تثبيت واجهة Electron التفاعلية ما زال **معلّقاً للتحقق اليدوي**.
