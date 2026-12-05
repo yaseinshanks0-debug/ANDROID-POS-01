@@ -1,6 +1,7 @@
 {
   "appId": "com.dqnamo.pos",
   "productName": "D POS - Point of Sale",
+  "icon": "public/assets/icons/dqnamo-icon-dark-512.png",
   "electronVersion": "33.4.0",
   "extraMetadata": {
     "name": "dqnamo-pos",
