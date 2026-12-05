@@ -6,8 +6,8 @@
 import React, { useState, useMemo } from 'react';
 import { usePOS } from '../../context/POSContext';
 import { getTranslation } from '../../lib/translations';
-import { formatCurrency } from '../../lib/pos-calculations';
-import { Customer, Transaction } from '../../lib/types';
+import { formatCurrency, roundCurrencyValue } from '../../lib/pos-calculations';
+import { Customer, Transaction, DebtSettlementInput } from '../../lib/types';
 import { getCustomerLoyaltyTier } from '../../lib/customer-loyalty';
 import { getReturnableSaleItems } from '../../lib/return-calculations';
 import { PartialReturnModal } from '../sales/PartialReturnModal';
@@ -26,6 +26,8 @@ import {
   X,
   Trash2,
   Edit2,
+  CreditCard,
+  AlertCircle,
 } from 'lucide-react';
 import { useDebouncedValue } from '../../lib/performance-monitor';
 
@@ -38,6 +40,7 @@ export const CustomersView: React.FC = () => {
     transactions,
     settings,
     hasPermission,
+    settleTransactionDebt,
   } = usePOS();
   const t = getTranslation(settings.language);
   const isAr = settings.language === 'ar';
@@ -49,7 +52,70 @@ export const CustomersView: React.FC = () => {
   const [selectedCustomerHistory, setSelectedCustomerHistory] = useState<Customer | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [returningTxn, setReturningTxn] = useState<Transaction | null>(null);
+  const [settlingTxn, setSettlingTxn] = useState<Transaction | null>(null);
+  const [settlementAmount, setSettlementAmount] = useState('');
+  const [settlementPaymentMethod, setSettlementPaymentMethod] = useState<'cash' | 'bank_transfer'>('cash');
+  const [settlementNote, setSettlementNote] = useState('');
+  const [settlementError, setSettlementError] = useState<string | null>(null);
   const canVoidTransactions = hasPermission('canVoidTransactions');
+
+  const openDebtSettlementModal = (tx: Transaction) => {
+    setSettlingTxn(tx);
+    // Default to the remaining debt amount
+    setSettlementAmount(String(Math.max(0, tx.debtAmount || 0)));
+    setSettlementPaymentMethod(tx.paymentMethod === 'bank_transfer' ? 'bank_transfer' : 'cash');
+    setSettlementNote('');
+    setSettlementError(null);
+  };
+
+  const handleSubmitDebtSettlement = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!settlingTxn) return;
+
+    const amount = Math.max(0, Number(settlementAmount) || 0);
+    if (amount <= 0) {
+      setSettlementError(isAr ? 'المبلغ يجب أن يكون أكبر من صفر' : 'Amount must be greater than zero');
+      return;
+    }
+    if ((settlingTxn.debtAmount || 0) <= 0) {
+      setSettlementError(isAr ? 'لا يوجد دين مستحق على هذه الفاتورة' : 'No outstanding debt on this invoice');
+      return;
+    }
+    if (amount > (settlingTxn.debtAmount || 0)) {
+      setSettlementError(isAr ? 'المبلغ المسدد يتجاوز الدين المتبقي' : 'Payment amount exceeds remaining debt');
+      return;
+    }
+
+    const settlementDetails: DebtSettlementInput = {
+      customTotalPaidInDisplayCurrency: roundCurrencyValue(
+        Number((settlingTxn.amountPaid || 0) + amount)
+      ),
+      displayCurrency: settings.currency,
+      paymentMethod: settlementPaymentMethod,
+      note: settlementNote.trim() || undefined,
+    };
+
+    if (settlementPaymentMethod === 'bank_transfer' && !settlingTxn.transferReference) {
+      settlementDetails.transferReference = undefined;
+    }
+
+    const ok = settleTransactionDebt(
+      settlingTxn.id,
+      false,
+      undefined,
+      settlementDetails
+    );
+
+    if (!ok) {
+      setSettlementError(isAr ? 'فشل في تسجيل تسديد الدين' : 'Failed to record debt settlement');
+      return;
+    }
+
+    setSettlingTxn(null);
+    setSettlementAmount('');
+    setSettlementNote('');
+    setSettlementError(null);
+  };
 
   // Form State
   const [formName, setFormName] = useState('');
@@ -443,18 +509,30 @@ export const CustomersView: React.FC = () => {
                       {tx.paymentMethod}
                     </span>
                   </div>
-                  {tx.status === 'completed' &&
-                    canVoidTransactions &&
-                    getReturnableSaleItems(tx).some((item) => item.remainingQuantity > 0) && (
+                  <div className="flex items-center gap-1.5">
+                    {tx.status === 'completed' &&
+                      canVoidTransactions &&
+                      getReturnableSaleItems(tx).some((item) => item.remainingQuantity > 0) && (
+                        <TactileButton
+                          variant="amber"
+                          size="sm"
+                          onClick={() => setReturningTxn(tx)}
+                          leftIcon={<Receipt className="w-3.5 h-3.5" />}
+                        >
+                          {isAr ? 'استرجاع' : 'Return'}
+                        </TactileButton>
+                      )}
+                    {(tx.status === 'completed' && (tx.debtAmount || 0) > 0 && (
                       <TactileButton
-                        variant="amber"
+                        variant="emerald"
                         size="sm"
-                        onClick={() => setReturningTxn(tx)}
-                        leftIcon={<Receipt className="w-3.5 h-3.5" />}
+                        onClick={() => openDebtSettlementModal(tx)}
+                        leftIcon={<CreditCard className="w-3.5 h-3.5" />}
                       >
-                        {isAr ? 'استرجاع' : 'Return'}
+                        {isAr ? 'تسديد دين' : 'Settle Debt'}
                       </TactileButton>
-                    )}
+                    ))}
+                  </div>
                 </div>
               </div>
             ))
@@ -466,6 +544,82 @@ export const CustomersView: React.FC = () => {
         transaction={returningTxn}
         onClose={() => setReturningTxn(null)}
       />
+
+      {/* Debt Settlement Modal */}
+      <AppModal
+        isOpen={Boolean(settlingTxn)}
+        onClose={() => setSettlingTxn(null)}
+        title={
+          isAr
+            ? `تسديد دين الفاتورة: ${settlingTxn?.id}`
+            : `Settle Invoice Debt: ${settlingTxn?.id}`
+        }
+        description={
+          isAr
+            ? `العميل: ${settlingTxn?.cashierName || ''} — الدين المتبقي: ${formatCurrency(settlingTxn?.debtAmount || 0, settings.currency, settings.language)}`
+            : `Customer: ${settlingTxn?.cashierName || ''} — Remaining debt: ${formatCurrency(settlingTxn?.debtAmount || 0, settings.currency, settings.language)}`
+        }
+      >
+        <form onSubmit={handleSubmitDebtSettlement} className="flex flex-col gap-4">
+          <AppInput
+            label={
+              isAr ? 'المبلغ المسدد (SDG)' : 'Amount to Pay (SDG)'
+            }
+            type="number"
+            min="0"
+            step="any"
+            value={settlementAmount}
+            onChange={(e) => setSettlementAmount(e.target.value)}
+            placeholder="0"
+            required
+          />
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="text-xs font-semibold text-neutral-300 block mb-1.5">
+                {isAr ? 'طريقة الدفع' : 'Payment Method'}
+              </label>
+              <select
+                value={settlementPaymentMethod}
+                onChange={(e) => setSettlementPaymentMethod(e.target.value as 'cash' | 'bank_transfer')}
+                className="w-full p-3 rounded-xl bg-neutral-900 border border-neutral-800 text-sm text-neutral-100 focus:outline-none focus:border-amber-500"
+              >
+                <option value="cash">{isAr ? 'نقداً' : 'Cash'}</option>
+                <option value="bank_transfer">{isAr ? 'تحويل بنكي' : 'Bank Transfer'}</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label className="text-xs font-semibold text-neutral-300 block mb-1.5">
+              {isAr ? 'ملاحظة التسديد (اختياري)' : 'Settlement Note (Optional)'}
+            </label>
+            <textarea
+              value={settlementNote}
+              onChange={(e) => setSettlementNote(e.target.value)}
+              rows={2}
+              className="w-full p-3 rounded-xl bg-neutral-900 border border-neutral-800 text-sm text-neutral-100 placeholder:text-neutral-500 focus:outline-none focus:border-amber-500"
+              placeholder={isAr ? 'ملاحظة عن التسديد...' : 'Settlement note...'}
+            />
+          </div>
+
+          {settlementError && (
+            <div className="p-3 rounded-xl bg-rose-900/30 border border-rose-500/30 text-rose-400 text-sm flex items-center gap-2">
+              <AlertCircle className="w-4 h-4" />
+              <span>{settlementError}</span>
+            </div>
+          )}
+
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-neutral-800">
+            <TactileButton variant="ghost" type="button" onClick={() => setSettlingTxn(null)}>
+              {t.cancel}
+            </TactileButton>
+            <TactileButton variant="emerald" type="submit">
+              {isAr ? 'تسديد المبلغ' : 'Settle Amount'}
+            </TactileButton>
+          </div>
+        </form>
+      </AppModal>
     </div>
   );
 };
