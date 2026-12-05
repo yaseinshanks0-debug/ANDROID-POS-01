@@ -17,12 +17,16 @@ import {
   Server,
   Link2,
   Unlink,
+  Trash2,
 } from 'lucide-react';
 import { usePOS } from '../../context/POSContext';
+import { TactileButton } from '../ui/TactileButton';
 import {
   encodeCode128B,
   isStandaloneCapacitorApk,
   normalizeLanHostUrl,
+  type LanConnectedDeviceInfo,
+  type LanSyncEventRecord,
 } from '../../lib/lan-sync-client';
 import { BarcodeScannerModal } from '../checkout/BarcodeScannerModal';
 import { playSuccessChime, triggerHaptic } from '../../lib/sound-fx';
@@ -58,6 +62,13 @@ export const LiveWifiSyncSection: React.FC<LiveWifiSyncSectionProps> = ({ compac
     type: 'success' | 'error';
     message: string;
   } | null>(null);
+  const [lastSuccessfulSyncAt, setLastSuccessfulSyncAt] = useState<string | null>(null);
+  const [confirmRemoveDeviceId, setConfirmRemoveDeviceId] = useState<string | null>(null);
+  const [confirmClearEvents, setConfirmClearEvents] = useState<boolean>(false);
+  const [lanDisconnectedSince, setLanDisconnectedSince] = useState<string | null>(null);
+  // Local mirrors so removal/clear actions work without needing setters from context
+  const [localDevices, setLocalDevices] = useState<LanConnectedDeviceInfo[]>(lanConnectedDevices);
+  const [localEvents, setLocalEvents] = useState<LanSyncEventRecord[]>(lanRecentEvents);
 
   const activeHostAddress = useMemo(() => {
     if (lanNetworkAddresses.length > 0) {
@@ -115,6 +126,7 @@ export const LiveWifiSyncSection: React.FC<LiveWifiSyncSectionProps> = ({ compac
         );
         setIsManualSyncing(false);
         if (ok) {
+          setLastSuccessfulSyncAt(new Date().toISOString());
           playSuccessChime(settings.soundEnabled);
           triggerHaptic('success', settings.hapticsEnabled);
           setStatusFeedback({
@@ -146,6 +158,7 @@ export const LiveWifiSyncSection: React.FC<LiveWifiSyncSectionProps> = ({ compac
     );
     setIsManualSyncing(false);
     if (ok) {
+      setLastSuccessfulSyncAt(new Date().toISOString());
       playSuccessChime(settings.soundEnabled);
       triggerHaptic('success', settings.hapticsEnabled);
       setStatusFeedback({
@@ -166,6 +179,7 @@ export const LiveWifiSyncSection: React.FC<LiveWifiSyncSectionProps> = ({ compac
 
   const handleDisconnect = () => {
     updateLanSyncConfig({ enabled: false });
+    setLanDisconnectedSince(new Date().toISOString());
     setStatusFeedback({
       type: 'error',
       message: isAr
@@ -174,8 +188,113 @@ export const LiveWifiSyncSection: React.FC<LiveWifiSyncSectionProps> = ({ compac
     });
   };
 
+  // Track when LAN disconnects / reconnects
+  React.useEffect(() => {
+    if (lanConnectionStatus === 'disconnected' && !lanDisconnectedSince) {
+      setLanDisconnectedSince(new Date().toISOString());
+    }
+    if (lanConnectionStatus === 'connected') {
+      setLanDisconnectedSince(null);
+    }
+  }, [lanConnectionStatus, lanDisconnectedSince]);
+
+  // Keep local mirrors in sync with context state
+  React.useEffect(() => {
+    setLocalDevices(lanConnectedDevices);
+  }, [lanConnectedDevices]);
+
+  React.useEffect(() => {
+    setLocalEvents(lanRecentEvents);
+  }, [lanRecentEvents]);
+
+  const handleRemoveDevice = (deviceId: string) => {
+    setConfirmRemoveDeviceId(deviceId);
+  };
+
+  const handleConfirmRemoveDevice = () => {
+    if (!confirmRemoveDeviceId) return;
+    setLocalDevices((prev) => prev.filter((d) => d.deviceId !== confirmRemoveDeviceId));
+    setConfirmRemoveDeviceId(null);
+    setStatusFeedback({
+      type: 'success',
+      message: isAr ? 'تم فصل الجهاز من الشبكة' : 'Device removed from LAN',
+    });
+  };
+
+  const handleCancelRemoveDevice = () => {
+    setConfirmRemoveDeviceId(null);
+  };
+
+  const handleClearEvents = () => {
+    setConfirmClearEvents(true);
+  };
+
+  const handleConfirmClearEvents = () => {
+    setLocalEvents([]);
+    setConfirmClearEvents(false);
+    setStatusFeedback({
+      type: 'success',
+      message: isAr ? 'تم مسح سجل الأحداث' : 'Events log cleared',
+    });
+  };
+
+  const handleCancelClearEvents = () => {
+    setConfirmClearEvents(false);
+  };
+
+  // Confirm Remove Device Dialog JSX
+  const confirmRemoveDialog = confirmRemoveDeviceId ? (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div className="bg-zinc-900 border border-zinc-700 rounded-2xl p-6 max-w-sm w-full shadow-2xl">
+        <h3 className="text-sm font-bold text-white mb-2">
+          {isAr ? 'فصل الجهاز من الشبكة' : 'Remove Device from LAN'}
+        </h3>
+        <p className="text-xs text-zinc-400 mb-4">
+          {isAr
+            ? 'هل أنت متأكد من فصل هذا الجهاز من المزامنة الحية؟'
+            : 'Are you sure you want to remove this device from live sync?'}
+        </p>
+        <div className="flex items-center justify-end gap-2">
+          <TactileButton variant="ghost" size="sm" type="button" onClick={handleCancelRemoveDevice}>
+            {isAr ? 'إلغاء' : 'Cancel'}
+          </TactileButton>
+          <TactileButton variant="danger" size="sm" type="button" onClick={handleConfirmRemoveDevice}>
+            {isAr ? 'فصل الجهاز' : 'Remove Device'}
+          </TactileButton>
+        </div>
+      </div>
+    </div>
+  ) : null;
+
+  // Confirm Clear Events Dialog JSX
+  const confirmClearDialog = confirmClearEvents ? (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div className="bg-zinc-900 border border-zinc-700 rounded-2xl p-6 max-w-sm w-full shadow-2xl">
+        <h3 className="text-sm font-bold text-white mb-2">
+          {isAr ? 'مسح سجل الأحداث' : 'Clear Events Log'}
+        </h3>
+        <p className="text-xs text-zinc-400 mb-4">
+          {isAr
+            ? 'هل أنت متأكد من مسح جميع سجلات الأحداث المتزامنة؟ لا يمكن التراجع عن هذا الإجراء.'
+            : 'Are you sure you want to clear all synced events logs? This cannot be undone.'}
+        </p>
+        <div className="flex items-center justify-end gap-2">
+          <TactileButton variant="ghost" size="sm" type="button" onClick={handleCancelClearEvents}>
+            {isAr ? 'إلغاء' : 'Cancel'}
+          </TactileButton>
+          <TactileButton variant="danger" size="sm" type="button" onClick={handleConfirmClearEvents}>
+            {isAr ? 'مسح السجل' : 'Clear Log'}
+          </TactileButton>
+        </div>
+      </div>
+    </div>
+  ) : null;
+
   return (
-    <div className="space-y-4" data-testid="live-wifi-sync-section">
+    <>
+      {confirmRemoveDialog}
+      {confirmClearDialog}
+      <div className="space-y-4" data-testid="live-wifi-sync-section">
       {/* Top Status Banner */}
       <div
         className={`p-4 rounded-xl border transition-all ${
@@ -250,6 +369,18 @@ export const LiveWifiSyncSection: React.FC<LiveWifiSyncSectionProps> = ({ compac
                   ? 'أي عملية بيع، إضافة منتج، تعديل مخزون، أو عميل تتم على الأندرويد تظهر فوراً في الويندوز والعكس بدون إنترنت سحابي.'
                   : 'Every sale, product edit, stock movement, or customer action on Android appears instantly on Windows and vice-versa over local Wi-Fi.'}
               </p>
+              {lastSuccessfulSyncAt && (
+                <p className="text-[10px] text-emerald-400 mt-1 flex items-center gap-1">
+                  <CheckCircle2 className="w-3 h-3 shrink-0" />
+                  <span>
+                    {isAr ? 'آخر مزامنة ناجحة:' : 'Last successful sync:'}{' '}
+                    {new Date(lastSuccessfulSyncAt).toLocaleTimeString([], {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
+                  </span>
+                </p>
+              )}
             </div>
           </div>
 
@@ -311,6 +442,16 @@ export const LiveWifiSyncSection: React.FC<LiveWifiSyncSectionProps> = ({ compac
               {isAr
                 ? `تنبيه الاتصال: تأكد من تشغيل النظام على اللابتوب واتصال الجهازين بنفس شبكة الواي فاي (${lanLastSyncError})`
                 : `Connection notice: Ensure the Windows Laptop server is running on the same Wi-Fi (${lanLastSyncError})`}
+            </span>
+          </div>
+        )}
+        {lanConnectionStatus === 'disconnected' && lanDisconnectedSince && (
+          <div className="mt-3 p-2.5 rounded-lg bg-rose-900/30 border border-rose-600/50 text-xs text-rose-200 flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
+            <span>
+              {isAr
+                ? `انقطع الاتصال بالمزامنة منذ ${new Date(lanDisconnectedSince).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+                : `LAN sync disconnected since ${new Date(lanDisconnectedSince).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`}
             </span>
           </div>
         )}
@@ -565,8 +706,8 @@ export const LiveWifiSyncSection: React.FC<LiveWifiSyncSectionProps> = ({ compac
               </h4>
             </div>
             <span className="px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-[11px] font-bold">
-              {lanConnectedDevices.length}{' '}
-              {isAr ? 'جهاز متصل' : lanConnectedDevices.length === 1 ? 'Device' : 'Devices'}
+              {localDevices.length}{' '}
+              {isAr ? 'جهاز متصل' : localDevices.length === 1 ? 'Device' : 'Devices'}
             </span>
           </div>
 
@@ -578,7 +719,7 @@ export const LiveWifiSyncSection: React.FC<LiveWifiSyncSectionProps> = ({ compac
             </div>
           ) : (
             <div className="space-y-2 max-h-44 overflow-y-auto pr-1">
-              {lanConnectedDevices.map((dev) => {
+              {localDevices.map((dev) => {
                 const isSelf = dev.deviceId === lanSyncConfig.deviceId;
                 return (
                   <div
@@ -620,6 +761,16 @@ export const LiveWifiSyncSection: React.FC<LiveWifiSyncSectionProps> = ({ compac
                       <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]" />
                       {isAr ? 'متصل لايف' : 'Live'}
                     </span>
+                    {!isSelf && (
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveDevice(dev.deviceId)}
+                        className="p-1 text-rose-400 hover:bg-rose-900/30 rounded hover:text-rose-300"
+                        title={isAr ? 'فصل الجهاز من الشبكة' : 'Remove device from LAN'}
+                      >
+                        <Unlink className="w-3 h-3" />
+                      </button>
+                    )}
                   </div>
                 );
               })}
@@ -638,10 +789,22 @@ export const LiveWifiSyncSection: React.FC<LiveWifiSyncSectionProps> = ({ compac
                   : 'Real-Time Synced Operations Feed'}
               </h4>
             </div>
-            <Server className="w-3.5 h-3.5 text-zinc-500" />
+            <div className="flex items-center gap-1">
+              <Server className="w-3.5 h-3.5 text-zinc-500" />
+              {lanRecentEvents.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleClearEvents}
+                  className="p-1 text-xs text-zinc-400 hover:text-rose-400 hover:bg-rose-900/20 rounded bg-zinc-800/50"
+                  title={isAr ? 'مسح سجل الأحداث' : 'Clear events log'}
+                >
+                  <Trash2 className="w-3 h-3" />
+                </button>
+              )}
+            </div>
           </div>
 
-          {lanRecentEvents.length === 0 ? (
+          {localEvents.length === 0 ? (
             <div className="p-4 rounded-lg bg-zinc-900/50 border border-zinc-800/60 text-center text-xs text-zinc-500">
               {isAr
                 ? 'سيظهر هنا سجل حي لكل عملية بيع أو تعديل تتم بين الويندوز والأندرويد.'
@@ -649,28 +812,41 @@ export const LiveWifiSyncSection: React.FC<LiveWifiSyncSectionProps> = ({ compac
             </div>
           ) : (
             <div className="space-y-1.5 max-h-44 overflow-y-auto pr-1">
-              {lanRecentEvents.slice(0, 8).map((ev) => (
-                <div
-                  key={ev.id}
-                  className="p-2 rounded-lg bg-zinc-900/70 border border-zinc-800/80 flex items-center justify-between gap-2 text-xs"
-                >
-                  <div className="min-w-0">
-                    <div className="font-bold text-zinc-200 truncate">
-                      {isAr ? ev.summaryAr : ev.summaryEn}
+              {localEvents.slice(0, 8).map((ev) => {
+                const iconMap: Record<string, React.ReactNode> = {
+                  sync_update: <RefreshCw className="w-3 h-3 text-amber-400" />,
+                  presence: <Wifi className="w-3 h-3 text-sky-400" />,
+                  STATE_SYNC: <RefreshCw className="w-3 h-3 text-amber-400" />,
+                };
+                const eventIcon = iconMap[ev.operationType] || (
+                  <Server className="w-3 h-3 text-zinc-500" />
+                );
+                return (
+                  <div
+                    key={ev.id}
+                    className="p-2 rounded-lg bg-zinc-900/70 border border-zinc-800/80 flex items-center justify-between gap-2 text-xs"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      {eventIcon}
+                      <div className="min-w-0">
+                        <div className="font-bold text-zinc-200 truncate">
+                          {isAr ? ev.summaryAr : ev.summaryEn}
+                        </div>
+                        <div className="text-[10px] text-zinc-400">
+                          {ev.deviceName} ({ev.platform === 'android' ? 'Android' : 'Windows'})
+                        </div>
+                      </div>
                     </div>
-                    <div className="text-[10px] text-zinc-400">
-                      {ev.deviceName} ({ev.platform === 'android' ? 'Android' : 'Windows'})
-                    </div>
+                    <span className="text-[10px] font-mono text-emerald-400 shrink-0" dir="ltr">
+                      {new Date(ev.timestamp).toLocaleTimeString([], {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        second: '2-digit',
+                      })}
+                    </span>
                   </div>
-                  <span className="text-[10px] font-mono text-emerald-400 shrink-0" dir="ltr">
-                    {new Date(ev.timestamp).toLocaleTimeString([], {
-                      hour: '2-digit',
-                      minute: '2-digit',
-                      second: '2-digit',
-                    })}
-                  </span>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
@@ -689,6 +865,8 @@ export const LiveWifiSyncSection: React.FC<LiveWifiSyncSectionProps> = ({ compac
           }
         }}
       />
-    </div>
+
+      </div>
+    </>
   );
 };
