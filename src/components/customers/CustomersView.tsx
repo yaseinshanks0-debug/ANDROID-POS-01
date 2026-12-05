@@ -14,6 +14,7 @@ import { PartialReturnModal } from '../sales/PartialReturnModal';
 import { AppCard } from '../ui/AppCard';
 import { AppInput } from '../ui/AppInput';
 import { TactileButton } from '../ui/TactileButton';
+import { HoldToConfirm } from '../ui/HoldToConfirm';
 import { AppModal } from '../ui/AppModal';
 import {
   Users,
@@ -28,6 +29,9 @@ import {
   Edit2,
   CreditCard,
   AlertCircle,
+  Printer as Print,
+  Download,
+  Check,
 } from 'lucide-react';
 import { useDebouncedValue } from '../../lib/performance-monitor';
 
@@ -58,6 +62,13 @@ export const CustomersView: React.FC = () => {
   const [settlementNote, setSettlementNote] = useState('');
   const [settlementError, setSettlementError] = useState<string | null>(null);
   const canVoidTransactions = hasPermission('canVoidTransactions');
+
+  // Date range filter state for customer transactions
+  const [dateRange, setDateRange] = useState<{ from: string | null; to: string | null }>({ from: null, to: null });
+  // Sort order state for customers list
+  const [sortOrder, setSortOrder] = useState<'name' | 'debt' | 'activity'>('name');
+  // Debt settlement hold-to-confirm state
+  const [confirmingSettlementTxnId, setConfirmingSettlementTxnId] = useState<string | null>(null);
 
   const openDebtSettlementModal = (tx: Transaction) => {
     setSettlingTxn(tx);
@@ -117,6 +128,154 @@ export const CustomersView: React.FC = () => {
     setSettlementError(null);
   };
 
+  // Execute the actual debt settlement after HoldToConfirm is confirmed
+  const executeConfirmedDebtSettlement = () => {
+    if (!settlingTxn) return;
+
+    const amount = Math.max(0, Number(settlementAmount) || 0);
+    if (amount <= 0) {
+      setSettlementError(isAr ? 'المبلغ يجب أن يكون أكبر من صفر' : 'Amount must be greater than zero');
+      setConfirmingSettlementTxnId(null);
+      return;
+    }
+    if ((settlingTxn.debtAmount || 0) <= 0) {
+      setSettlementError(isAr ? 'لا يوجد دين مستحق على هذه الفاتورة' : 'No outstanding debt on this invoice');
+      setConfirmingSettlementTxnId(null);
+      return;
+    }
+    if (amount > (settlingTxn.debtAmount || 0)) {
+      setSettlementError(isAr ? 'المبلغ المسدد يتجاوز الدين المتبقي' : 'Payment amount exceeds remaining debt');
+      setConfirmingSettlementTxnId(null);
+      return;
+    }
+
+    const settlementDetails: DebtSettlementInput = {
+      customTotalPaidInDisplayCurrency: roundCurrencyValue(
+        Number((settlingTxn.amountPaid || 0) + amount)
+      ),
+      displayCurrency: settings.currency,
+      paymentMethod: settlementPaymentMethod,
+      note: settlementNote.trim() || undefined,
+    };
+
+    if (settlementPaymentMethod === 'bank_transfer' && !settlingTxn.transferReference) {
+      settlementDetails.transferReference = undefined;
+    }
+
+    const ok = settleTransactionDebt(
+      settlingTxn.id,
+      false,
+      undefined,
+      settlementDetails
+    );
+
+    if (ok) {
+      setSettlingTxn(null);
+      setConfirmingSettlementTxnId(null);
+    } else {
+      setSettlementError(isAr ? 'فشل في تسجيل تسديد الدين' : 'Failed to record debt settlement');
+      setConfirmingSettlementTxnId(null);
+    }
+  };
+
+  // Helper: export filtered customers to CSV
+  const exportCustomersToCSV = () => {
+    const headers = [
+      'Customer ID',
+      'Name',
+      'Phone',
+      'Email',
+      'Total Spent',
+      'Total Debt',
+      'Loyalty Points',
+      'Loyalty Tier',
+    ];
+
+    const rows = filteredCustomers.map((c) => {
+      const loyalty = getCustomerLoyaltyTier(c);
+      return [
+        c.id,
+        c.name,
+        c.phone || '',
+        c.email || '',
+        formatCurrency(c.totalSpent, settings.currency, settings.language),
+        formatCurrency(Number(c.totalDebt || 0), settings.currency, settings.language),
+        String(c.loyaltyPoints || 0),
+        isAr ? loyalty.labelAr : loyalty.labelEn,
+      ];
+    });
+
+    const csvContent = [
+      headers.join(','),
+      ...rows.map((r) => r.map((cell) => `"${cell}"`).join(',')),
+    ].join('\n');
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.setAttribute('href', url);
+    link.setAttribute(
+      'download',
+      `dpos-customers-${new Date().toISOString().slice(0, 10)}.csv`
+    );
+    link.style.visibility = 'hidden';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  // Helper: print customer statement
+  const printCustomerStatement = (c: Customer) => {
+    const custTxns = transactions.filter((t) => t.customerId === c.id);
+    const printWindow = window.open('', '_blank');
+    if (printWindow) {
+      printWindow.document.write(`
+        <html>
+          <head>
+            <title>${t.printCustomerStatement} - ${c.name}</title>
+            <style>
+              body { font-family: system-ui, sans-serif; padding: 20px; direction: ${isAr ? 'rtl' : 'ltr'}; }
+              .header { text-align: ${isAr ? 'right' : 'left'}; margin-bottom: 20px; border-bottom: 2px solid #333; padding-bottom: 10px; }
+              .details { display: flex; justify-content: space-between; margin-bottom: 20px; font-size: 14px; }
+              .total { font-size: 18px; font-weight: bold; margin-top: 20px; }
+              table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+              th, td { border: 1px solid #ddd; padding: 8px; text-align: ${isAr ? 'right' : 'left'}; }
+              th { background: #f4f4f4; }
+              .debt { color: #dc2626; font-weight: bold; }
+            </style>
+          </head>
+          <body onload="window.print(); window.close();">
+            <div class="header">
+              <h1>${t.appName}</h1>
+              <p>${t.customerStatement} - ${c.name}</p>
+              <p>${new Date().toLocaleString()}</p>
+            </div>
+            <div class="details">
+              <span>${c.name}</span>
+              <span>${c.phone || ''}</span>
+              <span>${c.email || ''}</span>
+            </div>
+            <div class="total">
+              ${t.totalSpent}: ${formatCurrency(c.totalSpent, settings.currency, settings.language)}
+            </div>
+            <div class="total debt">
+              ${t.totalDebt}: ${formatCurrency(Number(c.totalDebt || 0), settings.currency, settings.language)}
+            </div>
+            <table>
+              <thead>
+                <tr><th>${isAr ? 'رقم الفاتورة' : 'Invoice ID'}</th><th>${isAr ? 'التاريخ' : 'Date'}</th><th>${isAr ? 'المبلغ' : 'Amount'}</th><th>${isAr ? 'الحالة' : 'Status'}</th></tr>
+              </thead>
+              <tbody>
+                ${custTxns.map(tx => `<tr><td>${tx.id}</td><td>${new Date(tx.timestamp).toLocaleString()}</td><td>${formatCurrency(tx.grandTotal, settings.currency, settings.language)}</td><td>${tx.status}</td></tr>`).join('')}
+              </tbody>
+            </table>
+          </body>
+        </html>
+      `);
+      printWindow.document.close();
+    }
+  };
+
   // Form State
   const [formName, setFormName] = useState('');
   const [formPhone, setFormPhone] = useState('');
@@ -126,14 +285,30 @@ export const CustomersView: React.FC = () => {
 
   const filteredCustomers = useMemo(() => {
     const q = debouncedSearchQuery.toLowerCase();
-    return customers.filter((c) => {
+    let result = customers.filter((c) => {
       if (!q) return true;
       const matchName = c.name.toLowerCase().includes(q);
       const matchPhone = c.phone.includes(debouncedSearchQuery);
       const matchEmail = c.email?.toLowerCase().includes(q) || false;
       return matchName || matchPhone || matchEmail;
     });
-  }, [customers, debouncedSearchQuery]);
+
+    // Sort customers
+    result.sort((a, b) => {
+      if (sortOrder === 'name') {
+        return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+      }
+      if (sortOrder === 'debt') {
+        return (b.totalDebt || 0) - (a.totalDebt || 0);
+      }
+      // activity: sort by last transaction timestamp
+      const aLast = Math.max(...transactions.filter((t) => t.customerId === a.id).map((t) => new Date(t.timestamp).getTime()), 0);
+      const bLast = Math.max(...transactions.filter((t) => t.customerId === b.id).map((t) => new Date(t.timestamp).getTime()), 0);
+      return bLast - aLast;
+    });
+
+    return result;
+  }, [customers, debouncedSearchQuery, sortOrder, transactions]);
 
   const openCreateModal = () => {
     setEditingCustomer(null);
@@ -184,8 +359,16 @@ export const CustomersView: React.FC = () => {
 
   const customerTransactions = useMemo(() => {
     if (!selectedCustomerHistory) return [];
-    return transactions.filter((t) => t.customerId === selectedCustomerHistory.id);
-  }, [selectedCustomerHistory, transactions]);
+    const fromDate = dateRange.from ? new Date(dateRange.from).getTime() : null;
+    const toDate = dateRange.to ? new Date(dateRange.to).getTime() + 86399999 : null;
+    return transactions
+      .filter((t) => {
+        if (t.customerId !== selectedCustomerHistory.id) return false;
+        const txTime = new Date(t.timestamp).getTime();
+        return (!fromDate || txTime >= fromDate) && (!toDate || txTime <= toDate);
+      })
+      .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+  }, [selectedCustomerHistory, transactions, dateRange]);
 
   return (
     <div className="flex-1 max-w-7xl mx-auto w-full p-4 md:p-6 space-y-6 pb-24">
@@ -211,6 +394,15 @@ export const CustomersView: React.FC = () => {
         >
           {isAr ? 'إضافة حساب عميل جديد' : t.newCustomer}
         </TactileButton>
+
+        <TactileButton
+          variant="secondary"
+          size="sm"
+          onClick={exportCustomersToCSV}
+          leftIcon={<Download className="w-3.5 h-3.5" />}
+        >
+          {t.exportCustomersCsv}
+        </TactileButton>
       </div>
 
       {/* Search Input */}
@@ -232,6 +424,34 @@ export const CustomersView: React.FC = () => {
             ) : undefined
           }
         />
+      </div>
+
+      {/* Sort Options */}
+      <div className="flex items-center gap-1.5 bg-neutral-900 p-1 rounded-xl border border-neutral-800">
+        <label className="text-[10px] font-semibold text-neutral-400 whitespace-nowrap">
+          {isAr ? 'ترتيب حسب:' : 'Sort by:'}
+        </label>
+        {[
+          { id: 'name', label: isAr ? 'الاسم' : 'Name' },
+          { id: 'debt', label: isAr ? 'الدين' : 'Debt' },
+          { id: 'activity', label: isAr ? 'آخر نشاط' : 'Activity' },
+        ].map((s) => (
+          <button
+            key={s.id}
+            onClick={() => {
+              const next: 'name' | 'debt' | 'activity' =
+                sortOrder === 'name' ? 'debt' : sortOrder === 'debt' ? 'activity' : 'name';
+              setSortOrder(next);
+            }}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+              sortOrder === s.id
+                ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40'
+                : 'text-neutral-400 hover:text-neutral-200'
+            }`}
+          >
+            {s.label}
+          </button>
+        ))}
       </div>
 
       {/* Customers List or Empty State */}
@@ -303,6 +523,23 @@ export const CustomersView: React.FC = () => {
                       <Award className="w-3.5 h-3.5" />
                       <span>{cust.loyaltyPoints} pts</span>
                     </div>
+
+                    {/* High Debt Warning Badge */}
+                    {(Number(cust.totalDebt || 0) > 0) && (
+                      <span
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${Number(cust.totalDebt || 0) > 5000 ? 'bg-rose-950/90 text-rose-300 border border-rose-700/70' : 'bg-amber-950/80 text-amber-300 border border-amber-700/60'} flex items-center gap-1`}
+                        title={
+                          isAr
+                            ? `عميل لديه دين مستحق: ${formatCurrency(Number(cust.totalDebt || 0), settings.currency, settings.language)}`
+                            : `Customer has outstanding debt: ${formatCurrency(Number(cust.totalDebt || 0), settings.currency, settings.language)}`
+                        }
+                      >
+                        <AlertCircle className="w-3 h-3" />
+                        <span>
+                          {(cust.totalDebt || 0) > 5000 ? t.highDebtCustomer : t.totalDebt}
+                        </span>
+                      </span>
+                    )}
                   </div>
 
                 {cust.email && (
@@ -353,6 +590,15 @@ export const CustomersView: React.FC = () => {
                   <TactileButton
                     variant="secondary"
                     size="sm"
+                    onClick={() => printCustomerStatement(cust)}
+                    leftIcon={<Print className="w-3.5 h-3.5" />}
+                  >
+                    {isAr ? 'بيان الحساب' : 'Statement'}
+                  </TactileButton>
+
+                  <TactileButton
+                    variant="secondary"
+                    size="sm"
                     onClick={() => openEditModal(cust)}
                     leftIcon={<Edit2 className="w-3.5 h-3.5" />}
                   >
@@ -369,7 +615,7 @@ export const CustomersView: React.FC = () => {
                         }}
                         className="px-2 py-1 rounded-lg bg-rose-600 text-white text-[10px] font-bold"
                       >
-                        {isAr ? 'تأكيد' : 'Confirm'}
+                        {isAr ? 'تأكيد الحذف' : 'Confirm Delete'}
                       </button>
                       <button
                         type="button"
@@ -384,7 +630,11 @@ export const CustomersView: React.FC = () => {
                       type="button"
                       onClick={() => setConfirmDeleteId(cust.id)}
                       className="p-1.5 rounded-lg text-rose-400 hover:bg-rose-950/50 transition-colors"
-                      title={isAr ? 'حذف حساب العميل' : 'Delete Customer Account'}
+                      title={
+                        isAr
+                          ? `حذف حساب العميل "${cust.name}" — ${t.deleteCustomerIrreversible}`
+                          : `Delete Customer Account "${cust.name}" — ${t.deleteCustomerIrreversible}`
+                      }
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -560,10 +810,13 @@ export const CustomersView: React.FC = () => {
             : `Customer: ${settlingTxn?.cashierName || ''} — Remaining debt: ${formatCurrency(settlingTxn?.debtAmount || 0, settings.currency, settings.language)}`
         }
       >
-        <form onSubmit={handleSubmitDebtSettlement} className="flex flex-col gap-4">
+        <form onSubmit={(e) => {
+          e.preventDefault();
+          if (settlingTxn) setConfirmingSettlementTxnId(settlingTxn.id);
+        }} className="flex flex-col gap-4">
           <AppInput
             label={
-              isAr ? 'المبلغ المسدد (SDG)' : 'Amount to Pay (SDG)'
+              isAr ? `المبلغ المسدد (${settings.currency})` : `Amount to Pay (${settings.currency})`
             }
             type="number"
             min="0"
@@ -614,9 +867,15 @@ export const CustomersView: React.FC = () => {
             <TactileButton variant="ghost" type="button" onClick={() => setSettlingTxn(null)}>
               {t.cancel}
             </TactileButton>
-            <TactileButton variant="emerald" type="submit">
-              {isAr ? 'تسديد المبلغ' : 'Settle Amount'}
-            </TactileButton>
+            <HoldToConfirm
+              onConfirm={executeConfirmedDebtSettlement}
+              label={isAr ? 'تأكيد تسديد الدين' : 'Confirm Debt Settlement'}
+              confirmingLabel={isAr ? 'جارٍ تأكيد التسديد...' : 'Confirming Settlement...'}
+              confirmedLabel={isAr ? 'تم التسديد' : 'Settled'}
+              variant="warning"
+              className="px-4 py-2 text-xs min-h-[46px]"
+              icon={<Check className="w-4 h-4" />}
+            />
           </div>
         </form>
       </AppModal>

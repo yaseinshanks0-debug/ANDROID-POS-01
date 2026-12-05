@@ -160,6 +160,15 @@ export const translations = {
     partiallyReturned: 'Partially Returned',
     reactivateInvoice: 'Reactivate Invoice',
     holdToReactivate: 'Hold to Reactivate',
+    exportCustomersCsv: 'Export Customers CSV',
+    printCustomerStatement: 'Print Customer Statement',
+    customerStatement: 'Customer Statement',
+    sortByName: 'Sort: By Name',
+    sortByDebt: 'Sort: By Debt',
+    sortByActivity: 'Sort: Last Activity',
+    highDebtCustomer: 'High Debt Customer',
+    deleteCustomerConfirm: 'Delete Customer Account',
+    deleteCustomerIrreversible: 'This action cannot be undone',
 
     // Reports
     analyticsAndReports: 'Business Reports & Analytics',
@@ -363,6 +372,15 @@ export const translations = {
     partiallyReturned: 'مسترجع جزئياً',
     reactivateInvoice: 'إعادة تفعيل الفاتورة',
     holdToReactivate: 'اضغط باستمرار لإعادة التفعيل',
+    exportCustomersCsv: 'تصدير العملاء CSV',
+    printCustomerStatement: 'طباعة بيان حساب العميل',
+    customerStatement: 'بيان حساب العميل',
+    sortByName: 'ترتيب: الاسم',
+    sortByDebt: 'ترتيب: الدين',
+    sortByActivity: 'ترتيب: آخر نشاط',
+    highDebtCustomer: 'عميل دين مرتفع',
+    deleteCustomerConfirm: 'تأكيد حذف حساب العميل',
+    deleteCustomerIrreversible: 'هذا الإجراء لا يمكن التراجع عنه',
 
     // Reports
     analyticsAndReports: 'تقارير الأعمال والإحصائيات',
