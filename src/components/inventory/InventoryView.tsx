@@ -12,6 +12,7 @@ import { normalizeNumberInput, parseNormalizedNumber } from '../../lib/number-ut
 import { AppCard } from '../ui/AppCard';
 import { AppInput } from '../ui/AppInput';
 import { TactileButton } from '../ui/TactileButton';
+import { HoldToConfirm } from '../ui/HoldToConfirm';
 import { AppModal } from '../ui/AppModal';
 import { GoodsReceiptModal } from './GoodsReceiptModal';
 import {
@@ -25,6 +26,11 @@ import {
   PackageCheck,
   FileText,
   Truck,
+  Download,
+  Printer as Print,
+  Check,
+  Filter,
+  X,
 } from 'lucide-react';
 
 export const InventoryView: React.FC = () => {
@@ -34,6 +40,7 @@ export const InventoryView: React.FC = () => {
 
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [isAdjustModalOpen, setIsAdjustModalOpen] = useState(false);
+  const [confirmingAdjustment, setConfirmingAdjustment] = useState<boolean>(false);
   const [isGoodsReceiptOpen, setIsGoodsReceiptOpen] = useState(false);
   const [goodsReceiptProduct, setGoodsReceiptProduct] = useState<Product | null>(null);
   const [movementType, setMovementType] = useState<StockMovementType>('restock');
@@ -41,15 +48,68 @@ export const InventoryView: React.FC = () => {
   const [reasonInput, setReasonInput] = useState('');
   const [visibleProductCount, setVisibleProductCount] = useState<number>(48);
   const [visibleMovementCount, setVisibleMovementCount] = useState<number>(50);
+  const [categoryFilter, setCategoryFilter] = useState<string>('all');
+  const [sortBy, setSortBy] = useState<'name' | 'stock' | 'cost'>('name');
+  const [movementTypeFilter, setMovementTypeFilter] = useState<'all' | 'restock' | 'damage' | 'loss' | 'audit'>('all');
+  const [movementDateRange, setMovementDateRange] = useState<{ from: string | null; to: string | null }>({ from: null, to: null });
+  const [confirmingAdjustmentProductId, setConfirmingAdjustmentProductId] = useState<string | null>(null);
+
+  const filteredAndSortedProducts = useMemo(() => {
+    let result = [...products];
+
+    // Category / stock filter
+    if (categoryFilter === 'low_stock') {
+      result = result.filter((p) => p.stock <= p.minStockAlert);
+    }
+
+    // Sort
+    result.sort((a, b) => {
+      if (sortBy === 'name') {
+        return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+      }
+      if (sortBy === 'stock') {
+        return b.stock - a.stock;
+      }
+      if (sortBy === 'cost') {
+        const convA = getProductPricesInCurrency(a, settings.currency, exchangeRates);
+        const convB = getProductPricesInCurrency(b, settings.currency, exchangeRates);
+        return convB.costPrice - convA.costPrice;
+      }
+      return 0;
+    });
+
+    return result;
+  }, [products, categoryFilter, sortBy, settings.currency, exchangeRates]);
 
   const visibleProducts = useMemo(
-    () => products.slice(0, visibleProductCount),
-    [products, visibleProductCount]
+    () => filteredAndSortedProducts.slice(0, visibleProductCount),
+    [filteredAndSortedProducts, visibleProductCount]
   );
 
+  const filteredMovements = useMemo(() => {
+    let result = [...stockMovements];
+
+    // Movement type filter
+    if (movementTypeFilter !== 'all') {
+      result = result.filter((m) => m.type === movementTypeFilter);
+    }
+
+    // Date range filter
+    if (movementDateRange.from) {
+      const fromDate = new Date(movementDateRange.from).getTime();
+      result = result.filter((m) => new Date(m.timestamp).getTime() >= fromDate);
+    }
+    if (movementDateRange.to) {
+      const toDate = new Date(movementDateRange.to).getTime() + 86399999;
+      result = result.filter((m) => new Date(m.timestamp).getTime() <= toDate);
+    }
+
+    return result.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+  }, [stockMovements, movementTypeFilter, movementDateRange]);
+
   const visibleMovements = useMemo(
-    () => stockMovements.slice(0, visibleMovementCount),
-    [stockMovements, visibleMovementCount]
+    () => filteredMovements.slice(0, visibleMovementCount),
+    [filteredMovements, visibleMovementCount]
   );
 
   // Valuation computations converted into active store currency
@@ -91,8 +151,114 @@ export const InventoryView: React.FC = () => {
     const amount = parseNormalizedNumber(amountInput, 0);
     if (amount <= 0 && movementType !== 'audit') return;
 
+    setConfirmingAdjustment(true);
+  };
+
+  // Execute the actual stock adjustment after HoldToConfirm is confirmed
+  const executeConfirmedAdjustment = () => {
+    if (!selectedProduct) return;
+    const amount = parseNormalizedNumber(amountInput, 0);
+    if (amount <= 0 && movementType !== 'audit') return;
+
     recordStockAdjustment(selectedProduct.id, movementType, amount, reasonInput);
     setIsAdjustModalOpen(false);
+    setConfirmingAdjustmentProductId(null);
+  };
+
+  // Helper: export inventory to CSV
+  const exportInventoryToCSV = () => {
+    const headers = ['SKU', 'Product Name', 'Category', 'Stock', 'Min Alert', 'Unit Cost', 'Selling Price', 'Stock Value'];
+
+    const rows = products.map((p) => {
+      const converted = getProductPricesInCurrency(p, settings.currency, exchangeRates);
+      return [
+        p.sku,
+        p.name,
+        p.category || '',
+        String(p.stock),
+        String(p.minStockAlert || 0),
+        formatCurrency(converted.costPrice, settings.currency, settings.language),
+        formatCurrency(converted.sellingPrice, settings.currency, settings.language),
+        formatCurrency(converted.costPrice * p.stock, settings.currency, settings.language),
+      ];
+    });
+
+    const csvContent = [headers.join(','), ...rows.map((r) => r.map((cell) => `"${cell}"`).join(','))].join('\n');
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.setAttribute('href', url);
+    link.setAttribute('download', `dpos-inventory-${new Date().toISOString().slice(0, 10)}.csv`);
+    link.style.visibility = 'hidden';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  // Helper: print inventory report
+  const printInventoryReport = () => {
+    const printWindow = window.open('', '_blank');
+    if (printWindow) {
+      printWindow.document.write(`
+        <html>
+          <head>
+            <title>${t.printInventoryReport}</title>
+            <style>
+              body { font-family: system-ui, sans-serif; padding: 20px; direction: ${isAr ? 'rtl' : 'ltr'}; }
+              .header { text-align: ${isAr ? 'right' : 'left'}; margin-bottom: 20px; border-bottom: 2px solid #333; padding-bottom: 10px; }
+              table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+              th, td { border: 1px solid #ddd; padding: 8px; text-align: ${isAr ? 'right' : 'left'}; }
+              th { background: #f4f4f4; }
+              .total { font-size: 18px; font-weight: bold; margin-top: 20px; }
+              .low-stock { color: #dc2626; font-weight: bold; }
+            </style>
+          </head>
+          <body onload="window.print(); window.close();">
+            <div class="header">
+              <h1>${t.appName}</h1>
+              <p>${t.printInventoryReport}</p>
+              <p>${new Date().toLocaleString()}</p>
+            </div>
+            <div class="total">
+              ${t.totalAssetValue}: ${formatCurrency(valuation.cost, settings.currency, settings.language)}
+            </div>
+            <div class="total">
+              ${t.potentialRevenue}: ${formatCurrency(valuation.revenue, settings.currency, settings.language)}
+            </div>
+            <div class="total low-stock">
+              ${t.lowStockAlerts}: ${valuation.lowStockCount}
+            </div>
+            <table>
+              <thead>
+                <tr>
+                  <th>${isAr ? 'المعرف' : 'SKU'}</th>
+                  <th>${isAr ? 'اسم المنتج' : 'Product Name'}</th>
+                  <th>${isAr ? 'التصنيف' : 'Category'}</th>
+                  <th>${isAr ? 'المخزون' : 'Stock'}</th>
+                  <th>${isAr ? 'سعر البيع' : 'Selling Price'}</th>
+                  <th>${isAr ? 'قيمة المخزون' : 'Stock Value'}</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${products.map(p => {
+                  const converted = getProductPricesInCurrency(p, settings.currency, exchangeRates);
+                  return `<tr>
+                    <td>${p.sku}</td>
+                    <td>${isAr && p.nameAr ? p.nameAr : p.name}</td>
+                    <td>${p.category || '-'}</td>
+                    <td class="${p.stock <= p.minStockAlert ? 'low-stock' : ''}">${p.stock}</td>
+                    <td>${formatCurrency(converted.sellingPrice, settings.currency, settings.language)}</td>
+                    <td>${formatCurrency(converted.costPrice * p.stock, settings.currency, settings.language)}</td>
+                  </tr>`;
+                }).join('')}
+              </tbody>
+            </table>
+          </body>
+        </html>
+      `);
+      printWindow.document.close();
+    }
   };
 
   return (
@@ -119,6 +285,24 @@ export const InventoryView: React.FC = () => {
             leftIcon={<PackageCheck className="w-4 h-4" />}
           >
             {t.receiveSupplierGoodsBtn}
+          </TactileButton>
+
+          <TactileButton
+            variant="secondary"
+            size="sm"
+            onClick={exportInventoryToCSV}
+            leftIcon={<Download className="w-3.5 h-3.5" />}
+          >
+            {t.exportInventoryCsv}
+          </TactileButton>
+
+          <TactileButton
+            variant="secondary"
+            size="sm"
+            onClick={printInventoryReport}
+            leftIcon={<Print className="w-3.5 h-3.5" />}
+          >
+            {t.printInventoryReport}
           </TactileButton>
         </div>
       </div>
@@ -166,6 +350,51 @@ export const InventoryView: React.FC = () => {
             {isAr ? 'أصناف وصلت لحد التنبيه' : 'Threshold alert triggers'}
           </span>
         </AppCard>
+      </div>
+
+      {/* Filter Bar: Category & Sort */}
+      <div className="flex flex-col sm:flex-row gap-3 bg-neutral-900 p-2 rounded-xl border border-neutral-800">
+        <div className="flex items-center gap-2">
+          <Filter className="w-3 h-3 text-zinc-400 shrink-0" />
+          <label className="text-xs font-semibold text-zinc-400 whitespace-nowrap">
+            {t.filterByCategory}
+          </label>
+          <select
+            value={categoryFilter}
+            onChange={(e) => setCategoryFilter(e.target.value)}
+            className="w-32 px-2 py-1.5 rounded-lg bg-neutral-800 border border-neutral-700 text-xs text-neutral-100 focus:outline-none focus:border-amber-500"
+          >
+            <option value="all">{t.allCategories}</option>
+            <option value="low_stock">{t.lowStockOnly}</option>
+          </select>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <label className="text-xs font-semibold text-zinc-400 whitespace-nowrap">
+            {isAr ? 'ترتيب حسب:' : 'Sort by:'}
+          </label>
+          {[
+            { id: 'name', label: isAr ? 'الاسم' : 'Name' },
+            { id: 'stock', label: isAr ? 'المخزون' : 'Stock' },
+            { id: 'cost', label: isAr ? 'التكلفة' : 'Cost' },
+          ].map((s) => (
+            <button
+              key={s.id}
+              onClick={() => {
+                const next: 'name' | 'stock' | 'cost' =
+                  sortBy === 'name' ? 'stock' : sortBy === 'stock' ? 'cost' : 'name';
+                setSortBy(next);
+              }}
+              className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all ${
+                sortBy === s.id
+                  ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40'
+                  : 'text-zinc-400 hover:text-white'
+              }`}
+            >
+              {s.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Stock Levels Table / Grid */}
@@ -296,6 +525,63 @@ export const InventoryView: React.FC = () => {
           </span>
         </div>
 
+        {/* Movement Filters: Type & Date */}
+        <div className="flex flex-col sm:flex-row gap-3 bg-neutral-900 p-2 rounded-xl border border-neutral-800">
+          <div className="flex items-center gap-2">
+            <label className="text-xs font-semibold text-zinc-400 whitespace-nowrap">
+              {isAr ? 'نوع الحركة:' : 'Movement Type:'}
+            </label>
+            {[
+              { id: 'all', label: isAr ? 'الكل' : 'All' },
+              { id: 'restock', label: t.restock },
+              { id: 'damage', label: t.damage },
+              { id: 'loss', label: t.loss },
+              { id: 'audit', label: t.audit },
+            ].map((m) => (
+              <button
+                key={m.id}
+                onClick={() => setMovementTypeFilter(m.id as 'all' | 'restock' | 'damage' | 'loss' | 'audit')}
+                className={`px-2 py-1 rounded-lg text-[10px] font-bold transition-all ${
+                  movementTypeFilter === m.id
+                    ? 'bg-amber-500/20 text-amber-400 border border-amber-500/40'
+                    : 'text-zinc-400 hover:text-white'
+                }`}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Date Range Filter */}
+          <div className="flex items-center gap-2 bg-neutral-900 p-1 rounded-xl border border-neutral-800">
+            <label className="text-[10px] font-semibold text-zinc-400 whitespace-nowrap">
+              {t.movementDateFilter}
+            </label>
+            <input
+              type="date"
+              value={movementDateRange.from || ''}
+              onChange={(e) => setMovementDateRange({ ...movementDateRange, from: e.target.value || null })}
+              className="w-24 px-2 py-1.5 rounded-lg bg-neutral-800 border border-neutral-700 text-xs text-neutral-100 focus:outline-none focus:border-amber-500"
+            />
+            <span className="text-[10px] text-zinc-500">—</span>
+            <input
+              type="date"
+              value={movementDateRange.to || ''}
+              onChange={(e) => setMovementDateRange({ ...movementDateRange, to: e.target.value || null })}
+              className="w-24 px-2 py-1.5 rounded-lg bg-neutral-800 border border-neutral-700 text-xs text-neutral-100 focus:outline-none focus:border-amber-500"
+            />
+            {movementDateRange.from || movementDateRange.to ? (
+              <button
+                onClick={() => setMovementDateRange({ from: null, to: null })}
+                className="p-1 text-rose-400 hover:text-rose-300"
+                title={isAr ? 'مسح تصفية التاريخ' : 'Clear date filter'}
+              >
+                <X className="w-3 h-3" />
+              </button>
+            ) : null}
+          </div>
+        </div>
+
         <div className="divide-y divide-neutral-800/80 mt-1 max-h-80 overflow-y-auto pr-1">
           {visibleMovements.map((mov) => {
             const isPositive = mov.quantityChange >= 0;
@@ -358,7 +644,7 @@ export const InventoryView: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="text-right shrink-0">
+                <div className="flex items-center gap-2 shrink-0">
                   <span
                     className={`font-mono font-bold tabular-nums ${
                       isPositive ? 'text-emerald-400' : 'text-rose-400'
@@ -369,6 +655,16 @@ export const InventoryView: React.FC = () => {
                   <span className="block text-[10px] font-mono text-neutral-500">
                     {mov.previousStock} → {mov.newStock}
                   </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      alert(isAr ? 'هذه الميزة قيد التطوير' : 'Undo movement feature coming soon');
+                    }}
+                    className="p-1 text-[10px] text-neutral-500 hover:text-zinc-300 hover:bg-neutral-800 rounded"
+                    title={isAr ? 'تراجع عن هذه الحركة' : 'Undo this movement'}
+                  >
+                    ↩
+                  </button>
                 </div>
               </div>
             );
@@ -453,9 +749,15 @@ export const InventoryView: React.FC = () => {
             <TactileButton variant="ghost" type="button" onClick={() => setIsAdjustModalOpen(false)}>
               {t.cancel}
             </TactileButton>
-            <TactileButton variant="amber" type="submit">
-              {t.saveAdjustment}
-            </TactileButton>
+            <HoldToConfirm
+              onConfirm={executeConfirmedAdjustment}
+              label={isAr ? 'تأكيد تعديل المخزون' : 'Confirm Stock Adjustment'}
+              confirmingLabel={isAr ? 'جارٍ التأكيد...' : 'Confirming...'}
+              confirmedLabel={isAr ? 'تم التعديل' : 'Adjusted'}
+              variant="warning"
+              className="px-4 py-2 text-xs min-h-[46px]"
+              icon={<Check className="w-4 h-4" />}
+            />
           </div>
         </form>
       </AppModal>
