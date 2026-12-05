@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { X } from 'lucide-react';
@@ -28,19 +28,59 @@ export const AppModal: React.FC<AppModalProps> = ({
   maxWidth = 'md',
   asSheetOnMobile = true,
 }) => {
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const modalRef = useRef<HTMLDivElement | null>(null);
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && isOpen) {
         onClose();
       }
+
+      // Focus trap: Tab cycles within modal
+      if (e.key === 'Tab' && isOpen && modalRef.current) {
+        const focusableElements = modalRef.current.querySelectorAll<HTMLElement>(
+          'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+        );
+        if (focusableElements.length === 0) return;
+
+        const first = focusableElements[0];
+        const last = focusableElements[focusableElements.length - 1];
+
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
     };
+
     if (isOpen) {
+      // Store previously focused element
+      previousFocusRef.current = document.activeElement as HTMLElement | null;
       document.body.style.overflow = 'hidden';
       window.addEventListener('keydown', handleKeyDown);
+
+      // Focus first focusable element after render
+      requestAnimationFrame(() => {
+        const focusableElements = modalRef.current?.querySelectorAll<HTMLElement>(
+          'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+        );
+        focusableElements?.[0]?.focus();
+      });
     }
+
     return () => {
       document.body.style.overflow = '';
       window.removeEventListener('keydown', handleKeyDown);
+
+      // Restore focus to previously focused element
+      if (previousFocusRef.current) {
+        previousFocusRef.current.focus();
+        previousFocusRef.current = null;
+      }
     };
   }, [isOpen, onClose]);
 
@@ -70,6 +110,7 @@ export const AppModal: React.FC<AppModalProps> = ({
 
           {/* Modal Container */}
           <motion.div
+            ref={modalRef}
             initial={asSheetOnMobile ? { opacity: 0, y: 40 } : { opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={asSheetOnMobile ? { opacity: 0, y: 40 } : { opacity: 0, scale: 0.95 }}
