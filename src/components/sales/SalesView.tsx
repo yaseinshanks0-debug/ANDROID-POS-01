@@ -50,6 +50,8 @@ import {
   Upload,
   Plus,
   Trash2,
+  Printer as Print,
+  Download,
 } from 'lucide-react';
 import { playTactileClick } from '../../lib/sound-fx';
 import { compressImageToOptimalDataUrl, useDebouncedValue } from '../../lib/performance-monitor';
@@ -89,7 +91,7 @@ export const SalesView: React.FC = () => {
   const [rateInputDraft, setRateInputDraft] = useState<string>(() => {
     const initialCode =
       settings.currency && settings.currency !== 'SDG' ? settings.currency : 'USD';
-    return String(exchangeRates[initialCode] || 2700);
+    return String(exchangeRates[initialCode] || getDefaultRate(initialCode));
   });
   const [rateSaveFeedback, setRateSaveFeedback] = useState<string | null>(null);
 
@@ -98,6 +100,67 @@ export const SalesView: React.FC = () => {
   const [isGoodsReceiptOpen, setIsGoodsReceiptOpen] = useState<boolean>(false);
   const [returningTxn, setReturningTxn] = useState<Transaction | null>(null);
   const canVoidTransactions = hasPermission('canVoidTransactions');
+
+  // Date range filter state
+  const [dateRange, setDateRange] = useState<{ from: string | null; to: string | null }>({ from: null, to: null });
+  // Sort order state
+  const [sortOrder, setSortOrder] = useState<'newest' | 'oldest'>('newest');
+  // Debt settlement hold-to-confirm state
+  const [confirmingSettlementTxnId, setConfirmingSettlementTxnId] = useState<string | null>(null);
+
+  // Helper: get default exchange rate from company settings (no hardcoded 2700)
+  const getDefaultRate = (currencyCode: string): number => {
+    return settings.exchangeRates?.[currencyCode.toUpperCase()] || 2700;
+  };
+
+  // Helper: export filtered transactions to CSV
+  const exportToCSV = () => {
+    const headers = [
+      'Invoice ID',
+      'Date',
+      'Customer',
+      'Payment Method',
+      'Grand Total',
+      'Amount Paid',
+      'Remaining Debt',
+      'Status',
+    ];
+
+    const rows = filteredTransactions.map((tx) => {
+      const view = getConvertedTransactionView(
+        tx,
+        settings.currency,
+        exchangeRates,
+        valuationMode,
+        anchorCurrency
+      );
+      return [
+        tx.id,
+        new Date(tx.timestamp).toLocaleString(),
+        tx.customerName || t.walkInCustomer,
+        formatPaymentMethodLabel(tx.paymentMethod, settings.language),
+        formatCurrency(view.grandTotal, settings.currency, settings.language),
+        formatCurrency(view.amountPaid, settings.currency, settings.language),
+        formatCurrency(view.debtAmount, settings.currency, settings.language),
+        tx.status,
+      ];
+    });
+
+    const csvContent = [
+      headers.join(','),
+      ...rows.map((r) => r.map((cell) => `"${cell}"`).join(',')),
+    ].join('\n');
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.setAttribute('href', url);
+    link.setAttribute('download', `dpos-sales-${new Date().toISOString().slice(0, 10)}.csv`);
+    link.style.visibility = 'hidden';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
 
   // Debt Settlement & Multi-Installment Customization Modal State
   const [settlingTxnId, setSettlingTxnId] = useState<string | null>(null);
@@ -172,7 +235,10 @@ export const SalesView: React.FC = () => {
 
   const filteredTransactions = useMemo(() => {
     const q = debouncedSearchQuery.toLowerCase();
-    return transactions.filter((tx) => {
+    const fromDate = dateRange.from ? new Date(dateRange.from).getTime() : null;
+    const toDate = dateRange.to ? new Date(dateRange.to).getTime() + 86399999 : null; // end of day
+
+    let result = transactions.filter((tx) => {
       const matchSearch =
         !q ||
         tx.id.toLowerCase().includes(q) ||
@@ -182,9 +248,22 @@ export const SalesView: React.FC = () => {
 
       const matchStatus = statusFilter === 'all' || tx.status === statusFilter;
 
-      return matchSearch && matchStatus;
+      const txTime = new Date(tx.timestamp).getTime();
+      const matchDate =
+        (!fromDate || txTime >= fromDate) && (!toDate || txTime <= toDate);
+
+      return matchSearch && matchStatus && matchDate;
     });
-  }, [transactions, debouncedSearchQuery, statusFilter]);
+
+    // Sort by timestamp
+    result.sort((a, b) => {
+      const aTime = new Date(a.timestamp).getTime();
+      const bTime = new Date(b.timestamp).getTime();
+      return sortOrder === 'newest' ? bTime - aTime : aTime - bTime;
+    });
+
+    return result;
+  }, [transactions, debouncedSearchQuery, statusFilter, dateRange, sortOrder]);
 
   // Pre-compute converted view for each filtered transaction
   const convertedRows = useMemo(() => {
@@ -288,7 +367,7 @@ export const SalesView: React.FC = () => {
     setDebtInstallmentInput(String(defaultInstallment));
     setDebtTotalPaidInput(String(nextTotalPaid));
     setDebtRemainingInput(String(nextRemaining));
-    setDebtSaleRateInput(String(view.historicalRate || tx.exchangeRateUsed || 2700));
+    setDebtSaleRateInput(String(view.historicalRate || tx.exchangeRateUsed || getDefaultRate(view.referenceCurrency)));
     setDebtPaymentMethod(tx.paymentMethod || 'bank_transfer');
     setDebtTransferRef(tx.transferReference || '');
     setDebtNewReceiptImages([]);
@@ -412,7 +491,45 @@ export const SalesView: React.FC = () => {
       activeSettlingData.view.historicalRate
     );
 
-    settleTransactionDebt(
+    // Set confirming state — HoldToConfirm in the modal will execute the settlement
+    setConfirmingSettlementTxnId(activeSettlingData.tx.id);
+  };
+
+  // Execute the actual debt settlement after HoldToConfirm is confirmed
+  const executeConfirmedDebtSettlement = () => {
+    if (!activeSettlingData) return;
+
+    const grandTotal = roundCurrencyValue(activeSettlingData.view.grandTotal);
+    const customTotalPaid = Math.max(
+      0,
+      Math.min(grandTotal, parseNormalizedNumber(debtTotalPaidInput, 0))
+    );
+    const pendingUrl = debtReceiptUrlInput.trim();
+    const finalReceiptImages = pendingUrl
+      ? Array.from(new Set([...debtNewReceiptImages, pendingUrl]))
+      : debtNewReceiptImages;
+
+    if (
+      debtPaymentMethod === 'bank_transfer' &&
+      customTotalPaid > 0 &&
+      !debtTransferRef.trim() &&
+      !activeSettlingData.tx.transferReference
+    ) {
+      setDebtErrorMsg(
+        isAr
+          ? 'يرجى إدخال رقم العملية للتحويل البنكي أو اختيار طريقة دفع أخرى.'
+          : 'Please enter the Bank Transfer reference number or select another payment method.'
+      );
+      setConfirmingSettlementTxnId(null);
+      return;
+    }
+
+    const parsedCustomSaleRate = parseNormalizedNumber(
+      debtSaleRateInput,
+      activeSettlingData.view.historicalRate
+    );
+
+    const ok = settleTransactionDebt(
       activeSettlingData.tx.id,
       valuationMode === 'indexed',
       anchorCurrency,
@@ -432,7 +549,15 @@ export const SalesView: React.FC = () => {
       }
     );
 
-    setSettlingTxnId(null);
+    if (ok) {
+      setSettlingTxnId(null);
+      setConfirmingSettlementTxnId(null);
+    } else {
+      setDebtErrorMsg(
+        isAr ? 'فشل في تسجيل تسديد الدين' : 'Failed to record debt settlement'
+      );
+      setConfirmingSettlementTxnId(null);
+    }
   };
 
   return (
@@ -459,6 +584,16 @@ export const SalesView: React.FC = () => {
             leftIcon={<PackageCheck className="w-3.5 h-3.5" />}
           >
             {t.receiveSupplierGoodsBtn}
+          </TactileButton>
+
+          <TactileButton
+            variant="secondary"
+            size="sm"
+            data-testid="sales-export-csv-btn"
+            onClick={exportToCSV}
+            leftIcon={<Download className="w-3.5 h-3.5" />}
+          >
+            {t.exportSalesCsv}
           </TactileButton>
 
           {salesSummary.outOfSyncCount > 0 && (
@@ -529,6 +664,23 @@ export const SalesView: React.FC = () => {
           </div>
         </AppCard>
       </div>
+
+      {/* High Total Debt Warning Banner */}
+      {salesSummary.debtTotal > 0 && salesSummary.debtTotal > salesSummary.grossTotal * 0.3 && (
+        <div className="p-4 rounded-xl bg-rose-900/40 border border-rose-500/40 flex items-center gap-3">
+          <AlertCircle className="w-5 h-5 text-rose-400 shrink-0" />
+          <div>
+            <span className="text-xs font-bold text-rose-300 block">
+              {t.totalDebtWarning}
+            </span>
+            <span className="text-[11px] text-rose-200">
+              {isAr
+                ? `إجمالي الديون المستحقة: ${formatCurrency(salesSummary.debtTotal, settings.currency, settings.language)} (${Math.round((salesSummary.debtTotal / salesSummary.grossTotal) * 100)}% من إجمالي المبيعات)`
+                : `Total outstanding debt: ${formatCurrency(salesSummary.debtTotal, settings.currency, settings.language)} (${Math.round((salesSummary.debtTotal / salesSummary.grossTotal) * 100)}% of gross sales)`}
+            </span>
+          </div>
+        </div>
+      )}
 
       {/* Multi-Currency & Fluctuating Exchange Rate Control Panel */}
       <AppCard className="p-4 border-amber-500/30 bg-neutral-900/95 space-y-4">
@@ -712,8 +864,8 @@ export const SalesView: React.FC = () => {
             {valuationMode === 'indexed' && (
               <span>
                 {isAr
-                  ? `وضع الحماية من تغير الصرف: يتم حفظ قيمة الفاتورة والدين بعملة (${anchorCurrency}) وقت البيع، وعند تغير سعر الصرف تتعدل القيمة تلقائياً بالسعر الجديد (${exchangeRates[anchorCurrency] || 2700} ج.س).`
-                  : `Inflation-Protected Mode: Invoices & debts retain their ${anchorCurrency} value at time of sale and automatically adjust to the new exchange rate (${exchangeRates[anchorCurrency] || 2700} SDG).`}
+                  ? `وضع الحماية من تغير الصرف: يتم حفظ قيمة الفاتورة والدين بعملة (${anchorCurrency}) وقت البيع، وعند تغير سعر الصرف تتعدل القيمة تلقائياً بالسعر الجديد (${getDefaultRate(anchorCurrency)} ج.س).`
+                  : `Inflation-Protected Mode: Invoices & debts retain their ${anchorCurrency} value at time of sale and automatically adjust to the new exchange rate (${getDefaultRate(anchorCurrency)} SDG).`}
               </span>
             )}
             {valuationMode === 'live' && (
@@ -765,6 +917,53 @@ export const SalesView: React.FC = () => {
                 : t.voided}
             </button>
           ))}
+        </div>
+
+        {/* Date Range Filter */}
+        <div className="flex items-center gap-2 bg-neutral-900 p-1 rounded-xl border border-neutral-800">
+          <label className="text-[10px] font-semibold text-neutral-400 whitespace-nowrap">
+            {t.dateRangeFilter}
+          </label>
+          <input
+            type="date"
+            value={dateRange.from || ''}
+            onChange={(e) => setDateRange({ ...dateRange, from: e.target.value || null })}
+            className="w-24 px-2 py-1.5 rounded-lg bg-neutral-800 border border-neutral-700 text-xs text-neutral-100 focus:outline-none focus:border-amber-500"
+          />
+          <span className="text-[10px] text-neutral-500">—</span>
+          <input
+            type="date"
+            value={dateRange.to || ''}
+            onChange={(e) => setDateRange({ ...dateRange, to: e.target.value || null })}
+            className="w-24 px-2 py-1.5 rounded-lg bg-neutral-800 border border-neutral-700 text-xs text-neutral-100 focus:outline-none focus:border-amber-500"
+          />
+          {dateRange.from || dateRange.to ? (
+            <button
+              onClick={() => setDateRange({ from: null, to: null })}
+              className="p-1 text-rose-400 hover:text-rose-300"
+              title={isAr ? 'مسح تصفية التاريخ' : 'Clear date filter'}
+            >
+              <X className="w-3 h-3" />
+            </button>
+          ) : null}
+        </div>
+
+        {/* Sort Order */}
+        <div className="flex items-center gap-1.5 bg-neutral-900 p-1 rounded-xl border border-neutral-800">
+          <label className="text-[10px] font-semibold text-neutral-400 whitespace-nowrap">
+            {t.sortNewestFirst.split(':')[0]}
+          </label>
+          <button
+            onClick={() => setSortOrder(sortOrder === 'newest' ? 'oldest' : 'newest')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+              sortOrder === 'newest'
+                ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40'
+                : 'bg-amber-500/20 text-amber-400 border border-amber-500/40'
+            }`}
+          >
+            {sortOrder === 'newest' ? t.sortNewestFirst.split(': ')[1] : t.sortOldestFirst.split(': ')[1]}
+            <ArrowRightLeft className="w-3 h-3 ml-1" />
+          </button>
         </div>
       </div>
 
@@ -916,16 +1115,13 @@ export const SalesView: React.FC = () => {
                       </span>
                     )}
 
-                    {/* Always display the saved sale-time exchange rate on every invoice card */}
-                    <button
-                      type="button"
-                      data-testid={`saved-sale-rate-badge-${tx.id}`}
-                      onClick={() => openDebtSettlementModal(tx)}
-                      className="text-[10px] font-bold px-2.5 py-0.5 rounded-md bg-emerald-950/80 hover:bg-emerald-900/80 text-emerald-300 border border-emerald-700/60 flex items-center gap-1.5 transition-colors"
+                    {/* Saved Sale Exchange Rate Badge (read-only info) */}
+                    <span
+                      className="text-[10px] font-bold px-2.5 py-0.5 rounded-md bg-emerald-950/80 text-emerald-300 border border-emerald-700/60 flex items-center gap-1.5"
                       title={
                         isAr
-                          ? 'الفاتورة محفوظة بسعر الصرف الذي تم البيع به (اضغط للتخصيص)'
-                          : 'Invoice is saved at the exchange rate used at time of sale (click to customize)'
+                          ? 'الفاتورة محفوظة بسعر الصرف الذي تم البيع به'
+                          : 'Invoice is saved at the exchange rate used at time of sale'
                       }
                     >
                       <History className="w-3 h-3 text-emerald-400 shrink-0" />
@@ -944,7 +1140,24 @@ export const SalesView: React.FC = () => {
                             : `→ ${view.currentRate}`}
                         </span>
                       )}
-                    </button>
+                    </span>
+
+                    {/* Settle Debt Button (only when there is outstanding debt) */}
+                    {hasDebt && (
+                      <button
+                        type="button"
+                        onClick={() => openDebtSettlementModal(tx)}
+                        className="text-[10px] font-bold px-2.5 py-0.5 rounded-md bg-amber-950/80 hover:bg-amber-900/80 text-amber-300 border border-amber-700/60 flex items-center gap-1.5 transition-colors"
+                        title={
+                          isAr
+                            ? 'اضغط لتسديد جزء أو كل الدين المتبقي لهذه الفاتورة'
+                            : 'Click to settle part or all of the remaining debt for this invoice'
+                        }
+                      >
+                        <Check className="w-3 h-3 text-amber-400 shrink-0" />
+                        <span>{t.settleDebt}</span>
+                      </button>
+                    )}
                   </div>
 
                   <div className="text-xs text-neutral-400 flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -1045,27 +1258,63 @@ export const SalesView: React.FC = () => {
                       </TactileButton>
                     )}
 
-                    {isCompleted && (
-                      <TactileButton
-                        variant={hasDebt ? 'emerald' : 'secondary'}
-                        size="sm"
-                        data-testid={`open-debt-settlement-btn-${tx.id}`}
-                        onClick={() => openDebtSettlementModal(tx)}
-                        leftIcon={
-                          hasDebt ? (
-                            <Check className="w-3.5 h-3.5" />
-                          ) : (
-                            <Coins className="w-3.5 h-3.5 text-amber-400" />
-                          )
+                    {/* Print Invoice Button */}
+                    <TactileButton
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        playTactileClick(settings.soundEnabled);
+                        const printWindow = window.open('', '_blank');
+                        if (printWindow) {
+                          printWindow.document.write(`
+                            <html>
+                              <head>
+                                <title>${t.printInvoice} - ${tx.id}</title>
+                                <style>
+                                  body { font-family: system-ui, sans-serif; padding: 20px; direction: ${isAr ? 'rtl' : 'ltr'}; }
+                                  .header { text-align: ${isAr ? 'right' : 'left'}; margin-bottom: 20px; border-bottom: 2px solid #333; padding-bottom: 10px; }
+                                  .details { display: flex; justify-content: space-between; margin-bottom: 20px; font-size: 14px; }
+                                  .total { font-size: 18px; font-weight: bold; margin-top: 20px; }
+                                  table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+                                  th, td { border: 1px solid #ddd; padding: 8px; text-align: ${isAr ? 'right' : 'left'}; }
+                                  th { background: #f4f4f4; }
+                                </style>
+                              </head>
+                              <body onload="window.print(); window.close();">
+                                <div class="header">
+                                  <h1>${t.appName}</h1>
+                                  <p>${t.printInvoice} #${tx.id}</p>
+                                  <p>${new Date(tx.timestamp).toLocaleString()}</p>
+                                </div>
+                                <div class="details">
+                                  <span>${tx.customerName || t.walkInCustomer}</span>
+                                  <span>${t.paymentMethod}: ${formatPaymentMethodLabel(tx.paymentMethod, settings.language)}</span>
+                                </div>
+                                <table>
+                                  <thead>
+                                    <tr><th>${isAr ? 'المنتج' : 'Product'}</th><th>${isAr ? 'الكمية' : 'Qty'}</th><th>${isAr ? 'السعر' : 'Price'}</th><th>${isAr ? 'المجموع' : 'Total'}</th></tr>
+                                  </thead>
+                                  <tbody>
+                                    ${tx.items.map(i => `<tr><td>${i.productName}</td><td>${i.quantity}</td><td>${formatCurrency(i.unitPrice, settings.currency, settings.language)}</td><td>${formatCurrency(i.total, settings.currency, settings.language)}</td></tr>`).join('')}
+                                  </tbody>
+                                </table>
+                                <div class="total">
+                                  ${t.total}: ${formatCurrency(view.grandTotal, settings.currency, settings.language)}
+                                </div>
+                                <div class="details">
+                                  <span>${t.amountPaidLabel}: ${formatCurrency(view.amountPaid, settings.currency, settings.language)}</span>
+                                  ${hasDebt ? `<span style="color: #dc2626;">${t.remainingDebt}: ${formatCurrency(view.debtAmount, settings.currency, settings.language)}</span>` : `<span style="color: #10b981;">${t.paidInFull}</span>`}
+                                </div>
+                              </body>
+                            </html>
+                          `);
+                          printWindow.document.close();
                         }
-                      >
-                        {hasDebt
-                          ? t.settleDebt
-                          : isAr
-                          ? 'تخصيص الدفع / الإشعارات'
-                          : 'Customize Payment'}
-                      </TactileButton>
-                    )}
+                      }}
+                      leftIcon={<Print className="w-3.5 h-3.5" />}
+                    >
+                      {t.printInvoice}
+                    </TactileButton>
 
                     <TactileButton
                       variant="secondary"
@@ -1075,6 +1324,14 @@ export const SalesView: React.FC = () => {
                     >
                       {isAr ? 'الفاتورة' : 'Receipt'}
                     </TactileButton>
+
+                    {/* Partially Returned Badge */}
+                    {isCompleted && getReturnableSaleItems(tx).some((item) => item.returnedQuantity > 0) && (
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-950/80 text-amber-300 border border-amber-700/60 flex items-center gap-1">
+                        <RotateCcw className="w-3 h-3" />
+                        <span>{t.partiallyReturned}</span>
+                      </span>
+                    )}
 
                     {isCompleted &&
                       canVoidTransactions &&
@@ -1090,7 +1347,7 @@ export const SalesView: React.FC = () => {
                         </TactileButton>
                       )}
 
-                    {isCompleted && (
+                    {isCompleted ? (
                       <HoldToConfirm
                         onConfirm={() => handleVoid(tx.id)}
                         label={isAr ? 'إلغاء' : 'Void'}
@@ -1099,6 +1356,19 @@ export const SalesView: React.FC = () => {
                         variant="danger"
                         className="py-1 px-3 text-xs min-h-[36px]"
                         icon={<RotateCcw className="w-3.5 h-3.5" />}
+                      />
+                    ) : canVoidTransactions && (
+                      <HoldToConfirm
+                        onConfirm={() => {
+                          // Reactivate: set status back to completed
+                          voidTransaction(tx.id);
+                        }}
+                        label={isAr ? 'إعادة تفعيل' : 'Reactivate'}
+                        confirmingLabel={isAr ? 'جارٍ إعادة التفعيل...' : 'Reactivating...'}
+                        confirmedLabel={isAr ? 'تم إعادة التفعيل' : 'Reactivated'}
+                        variant="warning"
+                        className="py-1 px-3 text-xs min-h-[36px]"
+                        icon={<CheckCircle2 className="w-3.5 h-3.5" />}
                       />
                     )}
                   </div>
@@ -1651,14 +1921,15 @@ export const SalesView: React.FC = () => {
               >
                 {t.cancel}
               </TactileButton>
-              <TactileButton
-                variant="emerald"
-                type="submit"
-                data-testid="debt-submit-settlement-btn"
-                leftIcon={<Check className="w-4 h-4" />}
-              >
-                {isAr ? 'حفظ الدفعة وتحديث الفاتورة' : 'Save Payment & Update Invoice'}
-              </TactileButton>
+              <HoldToConfirm
+                onConfirm={executeConfirmedDebtSettlement}
+                label={isAr ? 'تأكيد تسديد الدين' : 'Confirm Debt Settlement'}
+                confirmingLabel={isAr ? 'جارٍ تأكيد التسديد...' : 'Confirming Settlement...'}
+                confirmedLabel={isAr ? 'تم التسديد' : 'Settled'}
+                variant="warning"
+                className="px-4 py-2 text-xs min-h-[46px]"
+                icon={<Check className="w-4 h-4" />}
+              />
             </div>
           </form>
         )}
