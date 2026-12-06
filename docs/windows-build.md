@@ -14,8 +14,8 @@ npm run win:build-local
 
 | الملف | الحجم (بايت) | SHA-256 |
 | --- | ---: | --- |
-| `release-exe/D-POS-v2.6.0-Setup.exe` | 85784838 (81.81 MiB) | `E006A5E65C523A2056C4525FABEC2377278CBEBD479B146BD49AD053EB5518F1` |
-| `release-exe/D-POS-v2.6.0-Portable.exe` | 85518591 (81.56 MiB) | `D7DCAA192D4728951142B5D6DC3BF6A8121ED073C0E2274A2F5A82246F1693CB` |
+| `release-exe/D-POS-v2.6.0-Setup.exe` | 85785109 (81.81 MiB) | `0146018229D164922EBB65853ED95107B93A79108BDFBCFBDD50779D215C1BDD` |
+| `release-exe/D-POS-v2.6.0-Portable.exe` | 85518866 (81.56 MiB) | `B8E36E21E07DBCD7FE3142098CBF57FB21B90CCA36D226BF015A0B70ACDA973C` |
 
 أمر التحقق من الهاش:
 
@@ -38,7 +38,7 @@ Get-ChildItem release-exe\*.exe | Select-Object Name,Length
 ## ملاحظات التغليف
 
 - مجلد `release-exe/` مستبعد من Git عبر `.gitignore`؛ ملفات `.exe` والواجهة المجمّعة والخادم المجمّع لا تُلتزم في المستودع.
-- **بناء 2026-12-06 (الأحدث):** بُني من المصدر بعد كل تعديلات الأقسام 1–6 (المبيعات، العملاء، مزامنة LAN، المخزون، واجهة المستخدم، البناء)، وأُضيفت أيقونة تطبيق Windows متعددة الأحجام (`public/assets/icons/dqnamo-icon.ico`، 16/32/48/64/128/256) وربطها بـ`electron-builder.json`، فاختفى تحذير `default Electron icon is used`. تم التحقق من وجود بصمة الكود الجديد `partiallyReturned` داخل `dist` و`electron/www` وداخل `release-exe/win-unpacked/resources` نفسه. **تنبيه:** تشغيل `electron-builder` وحده يعيد التغليف فقط ولا يعيد بناء الواجهة؛ يجب استخدام `npm run win:build-local` كاملاً.
+- **بناء 2026-12-06 (الأحدث):** بُني من المصدر بعد كل تعديلات الأقسام 1–6 (المبيعات، العملاء، مزامنة LAN، المخزون، واجهة المستخدم، البناء)، ثم أُعيد بناؤه بعد إصلاح قفز المؤشر في `AppModal` (commit `0dbe473`)؛ صار عدد الاختبارات **385 اختباراً** وكلها ناجحة، والواجهة الناتجة `dist/assets/index-Ba7FcA4n.js`. أُضيفت أيقونة تطبيق Windows متعددة الأحجام (`public/assets/icons/dqnamo-icon.ico`، 16/32/48/64/128/256) وربطها بـ`electron-builder.json`، فاختفى تحذير `default Electron icon is used`. تم التحقق من وجود بصمتي الكود `partiallyReturned` و`contains(document.activeElement)` داخل `dist` و`electron/www` وداخل `release-exe/win-unpacked/resources` نفسه. **تنبيه:** تشغيل `electron-builder` وحده يعيد التغليف فقط ولا يعيد بناء الواجهة؛ يجب استخدام `npm run win:build-local` كاملاً.
 - **بناء 2026-12-04:** يتضمن هذا الإصدار الاسترجاع الجزئي لأصناف محددة من الفاتورة (مع إعادة المخزون وتسجيل المرتجع وسبب الاسترجاع ودعم الاسترجاعات المتعددة)، وليبل/لون ولاء العميل في شاشة العملاء، وإصلاح رجوع أرصدة العملاء بعد مزامنة LAN قديمة عبر دمج سجلات المعاملات والعملاء بالأحدث. عدد الاختبارات صار **383 اختباراً** وكلها ناجحة، وتطابقت `release-exe/win-unpacked/resources/seed-data/*.json` مع `.data` النظيف بعد الاستعادة.
 - حزما `electron@33.4.0` و`electron-builder@25.1.8` يُثبّتان بـ`--no-save` فقط، لذلك يبقى `package.json` خالياً منهما ولا يتغير سجل الحزم المثبّتة الدائم.
 - **إصلاح حاسم:** لأن `npm test` يلوّث `.data/*.json`، يستعيد سكربت `win:build-local` الملفات عبر `git checkout -- .data` بعد انتهاء `win:prepare` (الذي يشمل الاختبارات والبناء) وقبل electron-builder، أي عند النقطة التي ينسخ فيها electron-builder البيانات إلى `seed-data`. تم إعادة البناء النظيف بهذا الترتيب، وتحققتُ من تطابق `seed-data` داخل الحزمة مع `.data` النظيف.

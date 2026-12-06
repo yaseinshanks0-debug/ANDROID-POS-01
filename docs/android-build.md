@@ -39,7 +39,7 @@ npm run android:patch-java17
 
 | الملف | الحجم (بايت) | SHA-256 |
 | --- | ---: | --- |
-| `android/app/build/outputs/apk/debug/app-debug.apk` | 39003515 (37.20 MiB) | `92E8EBAEC39E516EDCA83B621257D855D46EA18C6CF1283B65981DDDF693BC9C` |
+| `android/app/build/outputs/apk/debug/app-debug.apk` | 39003610 (37.20 MiB) | `CAD2AD923734127F9F481B93C52D656EE61E2D95BE4C8E4941508614D2DF8CDF` |
 
 أمر التحقق:
 
@@ -48,7 +48,7 @@ Get-Item android\app\build\outputs\apk\debug\app-debug.apk | Select-Object Lengt
 (Get-FileHash android\app\build\outputs\apk\debug\app-debug.apk -Algorithm SHA256).Hash
 ```
 
-- **بناء 2026-12-06:** `BUILD SUCCESSFUL in 5m 37s` (216 مهمة، 27 منفّذة). تم التحقق من أن الـAPK يحتوي الكود الجديد بفحص داخله: العلامة `partiallyReturned` موجودة في `assets/public/assets/index-CEVoBtBu.js`. كما تأكد أن `android/app/capacitor.build.gradle` صار `VERSION_17` بعد `cap sync` حقيقي.
+- **بناء 2026-12-06 (الأحدث):** أُعيد البناء بعد إصلاح قفز المؤشر في `AppModal` (commit `0dbe473`)، وكانت النتيجة `BUILD SUCCESSFUL in 1m 34s` (216 مهمة، 27 منفّذة). تم التحقق من أن الـAPK يحتوي الكود الجديد بفحص داخله: العلامتان `partiallyReturned` و`contains(document.activeElement)` موجودتان في `assets/public/assets/index-Ba7FcA4n.js`. كما تأكد أن `android/app/capacitor.build.gradle` صار `VERSION_17` بعد `cap sync` حقيقي. البناء السابق (قبل الإصلاح) كان `BUILD SUCCESSFUL in 5m 37s` مع `index-CEVoBtBu.js`.
 - الـAPK موقّع بمفتاح **debug** (لا يصلح للنشر على Google Play)؛ للنشر يلزم بناء `assembleRelease` مع keystore إنتاجي.
 - مجلد `android/app/build/` مستبعد من Git عبر `.gitignore`؛ لا يُلتزم الـAPK في المستودع.
 - التحقق من التثبيت والتشغيل على جهاز أندرويد فعلي، وحذف بيانات نسختي `LOGI` و«مشروبات أندرويد» التجريبيتين، ما زال **معلّقاً للتحقق اليدوي**.
