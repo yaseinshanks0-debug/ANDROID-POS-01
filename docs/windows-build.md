@@ -14,8 +14,8 @@ npm run win:build-local
 
 | الملف | الحجم (بايت) | SHA-256 |
 | --- | ---: | --- |
-| `release-exe/D-POS-v2.6.0-Setup.exe` | 85446510 (81.49 MiB) | `9846ABA34D54EC8CB3AB55DA41E72AB79C3B9BAEA6F8AA73444D8F320835827E` |
-| `release-exe/D-POS-v2.6.0-Portable.exe` | 85218706 (81.27 MiB) | `411E60DAB1E8C94C30C96AE973AFC499F4FD3A5CB2373B70E116471F12059F34` |
+| `release-exe/D-POS-v2.6.0-Setup.exe` | 85784838 (81.81 MiB) | `E006A5E65C523A2056C4525FABEC2377278CBEBD479B146BD49AD053EB5518F1` |
+| `release-exe/D-POS-v2.6.0-Portable.exe` | 85518591 (81.56 MiB) | `D7DCAA192D4728951142B5D6DC3BF6A8121ED073C0E2274A2F5A82246F1693CB` |
 
 أمر التحقق من الهاش:
 
@@ -38,6 +38,7 @@ Get-ChildItem release-exe\*.exe | Select-Object Name,Length
 ## ملاحظات التغليف
 
 - مجلد `release-exe/` مستبعد من Git عبر `.gitignore`؛ ملفات `.exe` والواجهة المجمّعة والخادم المجمّع لا تُلتزم في المستودع.
+- **بناء 2026-12-06 (الأحدث):** بُني من المصدر بعد كل تعديلات الأقسام 1–6 (المبيعات، العملاء، مزامنة LAN، المخزون، واجهة المستخدم، البناء)، وأُضيفت أيقونة تطبيق Windows متعددة الأحجام (`public/assets/icons/dqnamo-icon.ico`، 16/32/48/64/128/256) وربطها بـ`electron-builder.json`، فاختفى تحذير `default Electron icon is used`. تم التحقق من وجود بصمة الكود الجديد `partiallyReturned` داخل `dist` و`electron/www` وداخل `release-exe/win-unpacked/resources` نفسه. **تنبيه:** تشغيل `electron-builder` وحده يعيد التغليف فقط ولا يعيد بناء الواجهة؛ يجب استخدام `npm run win:build-local` كاملاً.
 - **بناء 2026-12-04:** يتضمن هذا الإصدار الاسترجاع الجزئي لأصناف محددة من الفاتورة (مع إعادة المخزون وتسجيل المرتجع وسبب الاسترجاع ودعم الاسترجاعات المتعددة)، وليبل/لون ولاء العميل في شاشة العملاء، وإصلاح رجوع أرصدة العملاء بعد مزامنة LAN قديمة عبر دمج سجلات المعاملات والعملاء بالأحدث. عدد الاختبارات صار **383 اختباراً** وكلها ناجحة، وتطابقت `release-exe/win-unpacked/resources/seed-data/*.json` مع `.data` النظيف بعد الاستعادة.
 - حزما `electron@33.4.0` و`electron-builder@25.1.8` يُثبّتان بـ`--no-save` فقط، لذلك يبقى `package.json` خالياً منهما ولا يتغير سجل الحزم المثبّتة الدائم.
 - **إصلاح حاسم:** لأن `npm test` يلوّث `.data/*.json`، يستعيد سكربت `win:build-local` الملفات عبر `git checkout -- .data` بعد انتهاء `win:prepare` (الذي يشمل الاختبارات والبناء) وقبل electron-builder، أي عند النقطة التي ينسخ فيها electron-builder البيانات إلى `seed-data`. تم إعادة البناء النظيف بهذا الترتيب، وتحققتُ من تطابق `seed-data` داخل الحزمة مع `.data` النظيف.
@@ -53,12 +54,13 @@ Get-ChildItem release-exe\*.exe | Select-Object Name,Length
 
 ## نتيجة فحص التشغيل (Smoke Test)
 
-تم تشغيل الخادم المجمّع من الحزمة `release-exe/win-unpacked/resources/app/dist-server/server.cjs` (بناء 2026-12-04) على المنفذ `3199` مع توجيه `DQNAMO_DIST_DIR` إلى `release-exe/win-unpacked/resources/www`:
+تم تشغيل الخادم المجمّع من الحزمة `release-exe/win-unpacked/resources/app/dist-server/server.cjs` (بناء 2026-12-06) على المنفذ `3199` مع توجيه `DQNAMO_DIST_DIR` إلى `release-exe/win-unpacked/resources/www` و`DQNAMO_DATA_DIR` إلى مجلد مؤقت معزول حتى لا تلوّث `.data`:
 
 ```powershell
 $env:PORT = '3199'
 $env:DQNAMO_DIST_DIR = 'release-exe\win-unpacked\resources\www'
+$env:DQNAMO_DATA_DIR = "$env:TEMP\dpos-smoke"
 node release-exe\win-unpacked\resources\app\dist-server\server.cjs
 ```
 
-النتيجة: **نجح** — استجاب `GET /api/lan-sync/info` بالحالة `200` و`{"ok":true,...}` مع `primaryUrl` بعنوان Wi-Fi (`http://10.113.201.71:3199`)، واستجابت الصفحة الرئيسية `GET /` بالحالة `200` مع `<!doctype html>`، ثم أُوقفت العملية. لم يُختبر تثبيت المثبّت على جهاز نهائي؛ التحقق من تثبيت واجهة Electron التفاعلية ما زال **معلّقاً للتحقق اليدوي**.
+النتيجة: **نجح** — استجاب `GET /api/lan-sync/info` بالحالة `200` و`{"ok":true,...}`، واستجابت الصفحة الرئيسية `GET /` بالحالة `200` مع `<!doctype html>` (3990 بايت)، ثم أُوقفت العملية. كما تم التأكد من أن بصمة الكود الجديد `partiallyReturned` موجودة داخل الحزمة نفسها في `release-exe/win-unpacked/resources`. لم يُختبر تثبيت المثبّت على جهاز نهائي؛ التحقق من تثبيت واجهة Electron التفاعلية ما زال **معلّقاً للتحقق اليدوي**.
