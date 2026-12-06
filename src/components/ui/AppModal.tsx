@@ -30,15 +30,25 @@ export const AppModal: React.FC<AppModalProps> = ({
 }) => {
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const modalRef = useRef<HTMLDivElement | null>(null);
+  const onCloseRef = useRef(onClose);
+
+  // Keep the latest onClose without re-running the focus effect. Parents usually
+  // pass inline closures, so depending on `onClose` directly would re-run the
+  // effect on every keystroke and steal focus back to the close button.
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
+    if (!isOpen) return;
+
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isOpen) {
-        onClose();
+      if (e.key === 'Escape') {
+        onCloseRef.current();
       }
 
       // Focus trap: Tab cycles within modal
-      if (e.key === 'Tab' && isOpen && modalRef.current) {
+      if (e.key === 'Tab' && modalRef.current) {
         const focusableElements = modalRef.current.querySelectorAll<HTMLElement>(
           'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
         );
@@ -57,32 +67,38 @@ export const AppModal: React.FC<AppModalProps> = ({
       }
     };
 
-    if (isOpen) {
-      // Store previously focused element
-      previousFocusRef.current = document.activeElement as HTMLElement | null;
-      document.body.style.overflow = 'hidden';
-      window.addEventListener('keydown', handleKeyDown);
+    // Store previously focused element
+    previousFocusRef.current = document.activeElement as HTMLElement | null;
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('keydown', handleKeyDown);
 
-      // Focus first focusable element after render
-      requestAnimationFrame(() => {
-        const focusableElements = modalRef.current?.querySelectorAll<HTMLElement>(
-          'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-        );
-        focusableElements?.[0]?.focus();
-      });
-    }
+    // Focus the first form field when opening. Never re-focus on parent
+    // re-renders, and never steal focus that is already inside the dialog.
+    const frame = requestAnimationFrame(() => {
+      const root = modalRef.current;
+      if (!root || root.contains(document.activeElement)) return;
+      const preferred = root.querySelector<HTMLElement>(
+        'input:not([type="hidden"]):not([disabled]), textarea:not([disabled]), select:not([disabled])'
+      );
+      const fallback = root.querySelector<HTMLElement>(
+        'button, [href], [tabindex]:not([tabindex="-1"])'
+      );
+      (preferred ?? fallback)?.focus();
+    });
 
     return () => {
+      cancelAnimationFrame(frame);
       document.body.style.overflow = '';
       window.removeEventListener('keydown', handleKeyDown);
 
       // Restore focus to previously focused element
-      if (previousFocusRef.current) {
-        previousFocusRef.current.focus();
-        previousFocusRef.current = null;
+      const previous = previousFocusRef.current;
+      previousFocusRef.current = null;
+      if (previous && document.contains(previous)) {
+        previous.focus();
       }
     };
-  }, [isOpen, onClose]);
+  }, [isOpen]);
 
   const maxWidthClass = {
     sm: 'max-w-sm',
