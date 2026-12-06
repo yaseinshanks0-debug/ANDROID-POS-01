@@ -46,6 +46,8 @@ apply from: 'capacitor.build.gradle'
 
 // Force Java 17 source/target compatibility for the :app module so the debug APK
 // builds with the installed JDK 17 (cap sync regenerates capacitor.build.gradle to VERSION_21).
+// Capacitor plugin modules are handled by scripts/patch-android-java17.cjs, which runs
+// after `cap sync` from the apk:sync/apk:build npm scripts.
 android {
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
@@ -60,29 +62,4 @@ try {
     }
 } catch(Exception e) {
     logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
-}
-
-// postBuildExtras: force Java 17 source/target compatibility for ALL Capacitor
-// sub-projects (capacitor-android, capacitor-community-sqlite, capacitor-mlkit-barcode-scanning,
-// capacitor-haptics, capacitor-status-bar) so the debug APK builds with the installed
-// JDK 17 even after `cap sync` regenerates capacitor.build.gradle to VERSION_21.
-def postBuildExtras = { ->
-    subprojects { project ->
-        project.plugins.withId('com.android.application') {
-            project.android.applicationVariants.all { variant ->
-                variant.javaCompileProvider.configure { task ->
-                    task.sourceCompatibility = JavaVersion.VERSION_17
-                    task.targetCompatibility = JavaVersion.VERSION_17
-                }
-            }
-        }
-        project.plugins.withId('com.android.library') {
-            project.android.libraryVariants.all { variant ->
-                variant.javaCompileProvider.configure { task ->
-                    task.sourceCompatibility = JavaVersion.VERSION_17
-                    task.targetCompatibility = JavaVersion.VERSION_17
-                }
-            }
-        }
-    }
 }
